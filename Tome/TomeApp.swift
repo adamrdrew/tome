@@ -1,17 +1,15 @@
-//
-//  TomeApp.swift
-//  Tome
-//
-//  Created by Adam Drew on 3/8/26.
-//
-
 import SwiftUI
+import SwiftData
 
 @main
 struct TomeApp: App {
+    @State private var settings = ReadingSettings()
+
     var body: some Scene {
         WindowGroup {
             ContentView()
+                .environment(settings)
+                .modelContainer(for: SavedArticle.self)
         }
     }
 }

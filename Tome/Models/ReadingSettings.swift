@@ -1,0 +1,134 @@
+import SwiftUI
+import UIKit
+
+// MARK: - Page Theme
+
+enum PageTheme: String, CaseIterable, Sendable {
+    case white
+    case sepia
+    case gray
+    case black
+
+    var displayName: String {
+        rawValue.capitalized
+    }
+
+    var backgroundColor: Color {
+        switch self {
+        case .white: Color(red: 0.98, green: 0.98, blue: 0.97)
+        case .sepia: Color(red: 0.96, green: 0.92, blue: 0.84)
+        case .gray: Color(red: 0.22, green: 0.22, blue: 0.24)
+        case .black: Color(red: 0.08, green: 0.08, blue: 0.08)
+        }
+    }
+
+    var textColor: Color {
+        switch self {
+        case .white: Color(red: 0.15, green: 0.15, blue: 0.15)
+        case .sepia: Color(red: 0.30, green: 0.22, blue: 0.12)
+        case .gray: Color(red: 0.85, green: 0.85, blue: 0.83)
+        case .black: Color(red: 0.82, green: 0.82, blue: 0.80)
+        }
+    }
+
+    var secondaryTextColor: Color {
+        switch self {
+        case .white: Color(red: 0.45, green: 0.45, blue: 0.45)
+        case .sepia: Color(red: 0.50, green: 0.42, blue: 0.32)
+        case .gray: Color(red: 0.60, green: 0.60, blue: 0.58)
+        case .black: Color(red: 0.55, green: 0.55, blue: 0.53)
+        }
+    }
+
+    var previewColor: Color {
+        switch self {
+        case .white: .white
+        case .sepia: Color(red: 0.96, green: 0.92, blue: 0.84)
+        case .gray: Color(red: 0.30, green: 0.30, blue: 0.32)
+        case .black: .black
+        }
+    }
+}
+
+// MARK: - Serif Font
+
+enum SerifFont: String, CaseIterable, Sendable {
+    case georgia = "Georgia"
+    case palatino = "Palatino"
+    case baskerville = "Baskerville"
+    case iowanOldStyle = "IowanOldStyle-Roman"
+    case charter = "Charter-Roman"
+    case timesNewRoman = "TimesNewRomanPSMT"
+
+    var displayName: String {
+        switch self {
+        case .georgia: "Georgia"
+        case .palatino: "Palatino"
+        case .baskerville: "Baskerville"
+        case .iowanOldStyle: "Iowan Old Style"
+        case .charter: "Charter"
+        case .timesNewRoman: "Times New Roman"
+        }
+    }
+
+    var uiFont: UIFont {
+        UIFont(name: rawValue, size: 18) ?? .systemFont(ofSize: 18)
+    }
+}
+
+// MARK: - Reading Settings
+
+@Observable
+class ReadingSettings {
+    var fontSize: Double {
+        didSet { UserDefaults.standard.set(fontSize, forKey: "tome_fontSize") }
+    }
+
+    var fontFamily: String {
+        didSet { UserDefaults.standard.set(fontFamily, forKey: "tome_fontFamily") }
+    }
+
+    var pageThemeRaw: String {
+        didSet { UserDefaults.standard.set(pageThemeRaw, forKey: "tome_pageTheme") }
+    }
+
+    var lineSpacing: Double {
+        didSet { UserDefaults.standard.set(lineSpacing, forKey: "tome_lineSpacing") }
+    }
+
+    init() {
+        let defaults = UserDefaults.standard
+        let storedFontSize = defaults.double(forKey: "tome_fontSize")
+        self.fontSize = storedFontSize > 0 ? storedFontSize : 19
+        self.fontFamily = defaults.string(forKey: "tome_fontFamily") ?? SerifFont.georgia.rawValue
+        self.pageThemeRaw = defaults.string(forKey: "tome_pageTheme") ?? PageTheme.sepia.rawValue
+        let storedLineSpacing = defaults.double(forKey: "tome_lineSpacing")
+        self.lineSpacing = storedLineSpacing > 0 ? storedLineSpacing : 7
+    }
+
+    var theme: PageTheme {
+        get { PageTheme(rawValue: pageThemeRaw) ?? .sepia }
+        set { pageThemeRaw = newValue.rawValue }
+    }
+
+    var serifFont: SerifFont {
+        get { SerifFont(rawValue: fontFamily) ?? .georgia }
+        set { fontFamily = newValue.rawValue }
+    }
+
+    var font: Font {
+        .custom(fontFamily, size: fontSize)
+    }
+
+    var uiFont: UIFont {
+        UIFont(name: fontFamily, size: fontSize) ?? .systemFont(ofSize: fontSize)
+    }
+
+    var titleFont: Font {
+        .custom(fontFamily, size: fontSize * 1.6).bold()
+    }
+
+    var sectionFont: Font {
+        .custom(fontFamily, size: fontSize * 1.25).bold()
+    }
+}
