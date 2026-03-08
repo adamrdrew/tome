@@ -49,9 +49,11 @@ struct BookCoverView: View {
                             case .failure:
                                 coverOverlay
                             default:
-                                Color.clear
+                                // Use the gradient as placeholder instead of Color.clear
+                                EmptyView()
                             }
                         }
+                        .allowsHitTesting(false)
                     } else {
                         coverOverlay
                     }
@@ -71,6 +73,7 @@ struct BookCoverView: View {
 
                         Spacer()
                     }
+                    .allowsHitTesting(false)
 
                     // Top/bottom edge darkening
                     VStack(spacing: 0) {
@@ -90,11 +93,13 @@ struct BookCoverView: View {
                         )
                         .frame(height: 12)
                     }
+                    .allowsHitTesting(false)
                 }
                 .frame(width: width, height: height)
                 .clipShape(RoundedRectangle(cornerRadius: 4))
                 .shadow(color: .black.opacity(0.4), radius: 4, x: 2, y: 4)
                 .shadow(color: .black.opacity(0.2), radius: 1, x: 1, y: 1)
+                // Apply 3D visual effect without distorting hit area
                 .rotation3DEffect(
                     .degrees(isPressed ? 0 : 2),
                     axis: (x: 0, y: 1, z: 0),
@@ -111,6 +116,8 @@ struct BookCoverView: View {
                         .frame(width: width)
                 }
             }
+            // Explicit hit area for the entire button, unaffected by 3D transform
+            .contentShape(Rectangle())
         }
         .buttonStyle(BookButtonStyle())
         .animation(.easeInOut(duration: 0.2), value: isPressed)

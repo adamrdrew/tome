@@ -8,8 +8,9 @@ struct BookshelfRowView: View {
 
     var body: some View {
         ZStack(alignment: .bottom) {
-            // Shelf graphic
+            // Shelf graphic (no hit testing — books handle taps)
             shelfGraphic
+                .allowsHitTesting(false)
 
             // Books on shelf
             HStack(alignment: .bottom, spacing: 14) {
