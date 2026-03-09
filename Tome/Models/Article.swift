@@ -57,6 +57,24 @@ struct WikipediaSummaryResponse: Codable, Sendable {
     }
 }
 
+struct WikipediaParseResponse: Codable, Sendable {
+    let parse: ParseResult?
+
+    struct ParseResult: Codable, Sendable {
+        let title: String?
+        let pageid: Int?
+        let text: TextContent?
+
+        struct TextContent: Codable, Sendable {
+            let content: String
+
+            enum CodingKeys: String, CodingKey {
+                case content = "*"
+            }
+        }
+    }
+}
+
 struct WikipediaExtractResponse: Codable, Sendable {
     let query: ExtractQuery?
 

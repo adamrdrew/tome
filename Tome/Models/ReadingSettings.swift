@@ -40,6 +40,24 @@ enum PageTheme: String, CaseIterable, Sendable {
         }
     }
 
+    var uiTextColor: UIColor {
+        switch self {
+        case .white: UIColor(red: 0.15, green: 0.15, blue: 0.15, alpha: 1)
+        case .sepia: UIColor(red: 0.30, green: 0.22, blue: 0.12, alpha: 1)
+        case .gray: UIColor(red: 0.85, green: 0.85, blue: 0.83, alpha: 1)
+        case .black: UIColor(red: 0.82, green: 0.82, blue: 0.80, alpha: 1)
+        }
+    }
+
+    var uiSecondaryTextColor: UIColor {
+        switch self {
+        case .white: UIColor(red: 0.45, green: 0.45, blue: 0.45, alpha: 1)
+        case .sepia: UIColor(red: 0.50, green: 0.42, blue: 0.32, alpha: 1)
+        case .gray: UIColor(red: 0.60, green: 0.60, blue: 0.58, alpha: 1)
+        case .black: UIColor(red: 0.55, green: 0.55, blue: 0.53, alpha: 1)
+        }
+    }
+
     var previewColor: Color {
         switch self {
         case .white: .white

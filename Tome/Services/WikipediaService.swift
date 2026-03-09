@@ -5,7 +5,8 @@ enum WikipediaService {
     private static let apiURL = "\(baseURL)/w/api.php"
     private static let restURL = "\(baseURL)/api/rest_v1"
 
-    private static let session: URLSession = {
+    /// Shared session with proper User-Agent for all Wikipedia requests
+    static let session: URLSession = {
         let config = URLSessionConfiguration.default
         config.httpAdditionalHeaders = [
             "User-Agent": "Tome/1.0 (iPad Wikipedia Reader; contact@example.com)"
@@ -71,29 +72,25 @@ enum WikipediaService {
         )
     }
 
-    // MARK: - Get Full Content
+    // MARK: - Get Full Content (HTML)
 
     static func getFullContent(title: String) async throws -> String {
         var components = URLComponents(string: apiURL)!
         components.queryItems = [
-            URLQueryItem(name: "action", value: "query"),
-            URLQueryItem(name: "prop", value: "extracts"),
-            URLQueryItem(name: "explaintext", value: "true"),
-            URLQueryItem(name: "titles", value: title),
+            URLQueryItem(name: "action", value: "parse"),
+            URLQueryItem(name: "page", value: title),
+            URLQueryItem(name: "prop", value: "text"),
             URLQueryItem(name: "format", value: "json"),
         ]
 
         let (data, _) = try await session.data(from: components.url!)
-        let response = try JSONDecoder().decode(WikipediaExtractResponse.self, from: data)
+        let response = try JSONDecoder().decode(WikipediaParseResponse.self, from: data)
 
-        guard let pages = response.query?.pages,
-              let page = pages.values.first,
-              let extract = page.extract
-        else {
+        guard let html = response.parse?.text?.content else {
             throw WikipediaError.contentNotFound
         }
 
-        return extract
+        return html
     }
 }
 

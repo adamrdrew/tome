@@ -1,5 +1,6 @@
 import SwiftUI
 import SwiftData
+import UIKit
 
 struct ReaderView: View {
     let article: Article
@@ -9,12 +10,17 @@ struct ReaderView: View {
     @Environment(ReadingSettings.self) private var settings
     @Environment(\.modelContext) private var modelContext
 
-    @State private var pages: [String] = []
+    @State private var pages: [ReaderPage] = []
     @State private var currentPage = 0
     @State private var showControls = true
     @State private var showSettings = false
     @State private var pageSize: CGSize = .zero
     @State private var isPaginating = false
+    @State private var imageCache: [URL: UIImage] = [:]
+    @State private var failedImages: Set<URL> = []
+
+    // NOTE: Use URLSession.shared for image downloads.
+    // upload.wikimedia.org blocks custom User-Agents with 403.
 
     @Query private var savedArticles: [SavedArticle]
 
@@ -23,6 +29,11 @@ struct ReaderView: View {
         self.content = content
         let pageId = article.id
         _savedArticles = Query(filter: #Predicate<SavedArticle> { $0.pageId == pageId })
+    }
+
+    /// Total number of pages including title page
+    private var totalPages: Int {
+        pages.count + 1 // +1 for title page
     }
 
     var body: some View {
@@ -47,9 +58,9 @@ struct ReaderView: View {
                         titlePage
                             .tag(0)
 
-                        // Content pages
+                        // Content pages (text + image interleaved)
                         ForEach(pages.indices, id: \.self) { index in
-                            pageView(for: pages[index], pageNumber: index + 1)
+                            pageContent(for: pages[index], index: index)
                                 .tag(index + 1)
                         }
                     }
@@ -79,6 +90,7 @@ struct ReaderView: View {
         .onChange(of: settings.fontSize) { repaginate() }
         .onChange(of: settings.fontFamily) { repaginate() }
         .onChange(of: settings.lineSpacing) { repaginate() }
+        .onChange(of: settings.pageThemeRaw) { repaginate() }
         .onChange(of: currentPage) { saveBookmark() }
         .sheet(isPresented: $showSettings) {
             SettingsSheet()
@@ -141,31 +153,67 @@ struct ReaderView: View {
             .frame(width: 60, height: 0.5)
     }
 
-    // MARK: - Page View
+    // MARK: - Page Content
 
-    private func pageView(for text: String, pageNumber: Int) -> some View {
+    @ViewBuilder
+    private func pageContent(for page: ReaderPage, index: Int) -> some View {
+        switch page {
+        case .text(let attrString):
+            textPageView(attrString: attrString, pageNumber: index + 1)
+        case .image(let url, let caption):
+            imagePageView(url: url, caption: caption)
+        }
+    }
+
+    private func textPageView(attrString: NSAttributedString, pageNumber: Int) -> some View {
         VStack(spacing: 0) {
-            // Page content
-            ScrollView(.vertical, showsIndicators: false) {
-                Text(text)
-                    .font(settings.font)
-                    .foregroundStyle(settings.theme.textColor)
-                    .lineSpacing(settings.lineSpacing)
-                    .kerning(0.3)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.horizontal, 90)
-                    .padding(.top, 90)
-                    .padding(.bottom, 90)
-            }
-            .scrollDisabled(true)
+            Text(convertToAttributedString(attrString))
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 90)
+                .padding(.top, 90)
+                .padding(.bottom, 90)
 
             Spacer(minLength: 0)
 
-            // Page number
             Text("\(pageNumber) of \(pages.count)")
                 .font(.system(size: 12, design: .serif))
                 .foregroundStyle(settings.theme.secondaryTextColor.opacity(0.6))
                 .padding(.bottom, 20)
+        }
+    }
+
+    private func imagePageView(url: URL, caption: String?) -> some View {
+        VStack(spacing: 0) {
+            Spacer()
+
+            if let cached = imageCache[url] {
+                Image(uiImage: cached)
+                    .resizable()
+                    .aspectRatio(contentMode: .fit)
+                    .frame(maxWidth: pageSize.width - 160, maxHeight: pageSize.height * 0.65)
+                    .clipShape(RoundedRectangle(cornerRadius: 4))
+                    .shadow(color: .black.opacity(0.15), radius: 12, y: 4)
+            } else if failedImages.contains(url) {
+                // Failed to load - show nothing, just the caption
+                EmptyView()
+            } else {
+                ProgressView()
+                    .tint(settings.theme.secondaryTextColor)
+                    .onAppear { loadImage(url: url) }
+            }
+
+            if let caption {
+                Text(caption)
+                    .font(.system(size: 13, design: .serif))
+                    .foregroundStyle(settings.theme.secondaryTextColor)
+                    .italic()
+                    .multilineTextAlignment(.center)
+                    .lineLimit(4)
+                    .padding(.horizontal, 60)
+                    .padding(.top, 16)
+            }
+
+            Spacer()
         }
     }
 
@@ -319,26 +367,68 @@ struct ReaderView: View {
         let font = settings.uiFont
         let spacing = settings.lineSpacing
         let size = pageSize
-        let text = content
+        let html = content
+        let textColor = settings.theme.uiTextColor
+        let headingColor = settings.theme.uiTextColor
 
         Task {
-            let paginatedPages = await Task.detached {
-                TextPaginator.paginate(
-                    text: text,
-                    pageSize: size,
-                    font: font,
-                    lineSpacing: spacing
+            let readerPages = await Task.detached {
+                let blocks = HTMLContentParser.parse(html: html)
+                return ContentBlockFormatter.format(
+                    blocks: blocks,
+                    bodyFont: font,
+                    lineSpacing: spacing,
+                    textColor: textColor,
+                    headingColor: headingColor,
+                    pageSize: size
                 )
             }.value
 
             withAnimation(.easeInOut(duration: 0.3)) {
-                pages = paginatedPages
+                pages = readerPages
                 isPaginating = false
                 if currentPage > pages.count {
                     currentPage = pages.count
                 }
             }
+
+            // Prefetch images
+            prefetchImages()
         }
+    }
+
+    private func prefetchImages() {
+        for page in pages {
+            if case .image(let url, _) = page, imageCache[url] == nil {
+                loadImage(url: url)
+            }
+        }
+    }
+
+    private func loadImage(url: URL) {
+        guard imageCache[url] == nil, !failedImages.contains(url) else { return }
+        Task.detached {
+            do {
+                let (data, _) = try await URLSession.shared.data(from: url)
+                if let image = UIImage(data: data) {
+                    await MainActor.run {
+                        imageCache[url] = image
+                    }
+                } else {
+                    await MainActor.run { failedImages.insert(url) }
+                }
+            } catch {
+                await MainActor.run { failedImages.insert(url) }
+            }
+        }
+    }
+
+    private func convertToAttributedString(_ nsAttrStr: NSAttributedString) -> AttributedString {
+        // Use explicit UIKit scope to preserve paragraph styles
+        if let result = try? AttributedString(nsAttrStr, including: \.uiKit) {
+            return result
+        }
+        return AttributedString(nsAttrStr)
     }
 
     private func loadBookmark() {

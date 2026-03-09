@@ -6,7 +6,7 @@ nonisolated enum TextPaginator {
         pageSize: CGSize,
         font: UIFont,
         lineSpacing: CGFloat,
-        margins: UIEdgeInsets = UIEdgeInsets(top: 50, left: 60, bottom: 60, right: 60)
+        margins: UIEdgeInsets = UIEdgeInsets(top: 90, left: 90, bottom: 90, right: 90)
     ) -> [String] {
         let textAreaWidth = pageSize.width - margins.left - margins.right
         let textAreaHeight = pageSize.height - margins.top - margins.bottom
@@ -57,6 +57,49 @@ nonisolated enum TextPaginator {
         }
 
         return pages.isEmpty ? [text] : pages
+    }
+
+    static func paginate(
+        attributedText: NSAttributedString,
+        pageSize: CGSize,
+        margins: UIEdgeInsets = UIEdgeInsets(top: 90, left: 90, bottom: 90, right: 90)
+    ) -> [NSAttributedString] {
+        let textAreaWidth = pageSize.width - margins.left - margins.right
+        let textAreaHeight = pageSize.height - margins.top - margins.bottom
+
+        guard textAreaWidth > 0, textAreaHeight > 0, attributedText.length > 0 else {
+            return [attributedText]
+        }
+
+        let textStorage = NSTextStorage(attributedString: attributedText)
+        let layoutManager = NSLayoutManager()
+        textStorage.addLayoutManager(layoutManager)
+
+        var pages: [NSAttributedString] = []
+        var currentLocation = 0
+        let textLength = attributedText.length
+
+        while currentLocation < textLength {
+            let textContainer = NSTextContainer(
+                size: CGSize(width: textAreaWidth, height: textAreaHeight)
+            )
+            textContainer.lineFragmentPadding = 0
+            layoutManager.addTextContainer(textContainer)
+
+            let glyphRange = layoutManager.glyphRange(for: textContainer)
+            let charRange = layoutManager.characterRange(
+                forGlyphRange: glyphRange, actualGlyphRange: nil
+            )
+
+            if charRange.length == 0 { break }
+
+            let pageAttrStr = attributedText.attributedSubstring(from: charRange)
+            pages.append(pageAttrStr)
+
+            currentLocation = charRange.location + charRange.length
+        }
+
+        return pages.isEmpty ? [attributedText] : pages
     }
 
     static func parseSections(from text: String) -> [(title: String?, content: String)] {
