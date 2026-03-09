@@ -20,7 +20,7 @@ struct BookshelfRowView: View {
 
             // Books sitting on the shelf surface
             // The bottom of each book cover should align with the top of the shelf plank
-            HStack(alignment: .bottom, spacing: 14) {
+            HStack(alignment: .bottom, spacing: 24) {
                 ForEach(articles) { article in
                     BookCoverView(
                         article: article,

@@ -24,7 +24,7 @@ struct ContentView: View {
 
     var body: some View {
         GeometryReader { geo in
-            let booksPerShelf = max(2, Int(geo.size.width / 150))
+            let booksPerShelf = max(2, Int(geo.size.width / 200))
 
             ZStack {
                 // Wood background

@@ -168,13 +168,13 @@ struct SearchView: View {
                 ForEach(shelfChunks.indices, id: \.self) { index in
                     BookshelfRowView(
                         articles: shelfChunks[index],
-                        bookWidth: 120,
-                        bookHeight: 175,
+                        bookWidth: 150,
+                        bookHeight: 220,
                         onBookTapped: { article, frame in
                             onSelectArticle(article, frame)
                         }
                     )
-                    .frame(height: 290)
+                    .frame(height: 350)
                     .transition(.asymmetric(
                         insertion: .move(edge: .bottom).combined(with: .opacity),
                         removal: .opacity

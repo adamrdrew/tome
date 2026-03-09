@@ -37,9 +37,9 @@ struct LibraryView: View {
         }
     }
 
-    private var bookWidth: CGFloat { 120 }
-    private var bookHeight: CGFloat { 175 }
-    private var shelfHeight: CGFloat { 290 }
+    private var bookWidth: CGFloat { 150 }
+    private var bookHeight: CGFloat { 220 }
+    private var shelfHeight: CGFloat { 350 }
 
     private var shelfChunks: [[Article]] {
         let articles = savedArticles.map { $0.toArticle() }
