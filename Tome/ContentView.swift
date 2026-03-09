@@ -17,6 +17,8 @@ struct ContentView: View {
     @State private var selectedTab: AppTab = .library
     @State private var showSettings = false
     @State private var selectedArticle: Article?
+    @State private var sourceBookFrame: CGRect = .zero
+    @State private var hiddenBookId: Int?
 
     @Environment(ReadingSettings.self) private var settings
 
@@ -35,27 +37,48 @@ struct ContentView: View {
                     // Content
                     switch selectedTab {
                     case .library:
-                        LibraryView(booksPerShelf: booksPerShelf)
-                            .transition(.asymmetric(
-                                insertion: .move(edge: .leading).combined(with: .opacity),
-                                removal: .move(edge: .leading).combined(with: .opacity)
-                            ))
+                        LibraryView(
+                            booksPerShelf: booksPerShelf,
+                            onSelectArticle: { article, frame in
+                                sourceBookFrame = frame
+                                hiddenBookId = article.id
+                                selectedArticle = article
+                            }
+                        )
+                        .transition(.asymmetric(
+                            insertion: .move(edge: .leading).combined(with: .opacity),
+                            removal: .move(edge: .leading).combined(with: .opacity)
+                        ))
                     case .search:
-                        SearchView(booksPerShelf: booksPerShelf)
-                            .transition(.asymmetric(
-                                insertion: .move(edge: .trailing).combined(with: .opacity),
-                                removal: .move(edge: .trailing).combined(with: .opacity)
-                            ))
+                        SearchView(
+                            booksPerShelf: booksPerShelf,
+                            onSelectArticle: { article, frame in
+                                sourceBookFrame = frame
+                                hiddenBookId = article.id
+                                selectedArticle = article
+                            }
+                        )
+                        .transition(.asymmetric(
+                            insertion: .move(edge: .trailing).combined(with: .opacity),
+                            removal: .move(edge: .trailing).combined(with: .opacity)
+                        ))
                     }
+                }
+
+                // Book flip overlay
+                BookFlipOverlay(article: $selectedArticle, sourceFrame: $sourceBookFrame)
+            }
+            .coordinateSpace(name: "content")
+            .environment(\.hiddenBookId, hiddenBookId)
+            .onChange(of: selectedArticle) { _, newValue in
+                if newValue == nil {
+                    hiddenBookId = nil
                 }
             }
         }
         .sheet(isPresented: $showSettings) {
             SettingsSheet()
                 .presentationDetents([.medium, .large])
-        }
-        .sheet(item: $selectedArticle) { article in
-            ArticlePreviewSheet(article: article)
         }
     }
 

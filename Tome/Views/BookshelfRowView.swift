@@ -4,7 +4,7 @@ struct BookshelfRowView: View {
     let articles: [Article]
     let bookWidth: CGFloat
     let bookHeight: CGFloat
-    let onBookTapped: (Article) -> Void
+    let onBookTapped: (Article, CGRect) -> Void
 
     // The shelf plank sits at the bottom; books rest on top of it
     private let shelfSurfaceHeight: CGFloat = 22
@@ -26,7 +26,7 @@ struct BookshelfRowView: View {
                         article: article,
                         width: bookWidth,
                         height: bookHeight,
-                        onTap: { onBookTapped(article) }
+                        onTap: { frame in onBookTapped(article, frame) }
                     )
                 }
             }

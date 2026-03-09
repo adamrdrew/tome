@@ -5,13 +5,8 @@ struct LibraryView: View {
     @Environment(\.modelContext) private var modelContext
     @Query(sort: \SavedArticle.dateAdded, order: .reverse) private var savedArticles: [SavedArticle]
 
-    @State private var selectedArticle: Article?
-    @State private var showingPreview = false
-    @State private var showingReader = false
-    @State private var readerArticle: Article?
-    @State private var readerContent: String?
-
     let booksPerShelf: Int
+    let onSelectArticle: (Article, CGRect) -> Void
 
     var body: some View {
         if savedArticles.isEmpty {
@@ -24,9 +19,8 @@ struct LibraryView: View {
                             articles: shelfChunks[index],
                             bookWidth: bookWidth,
                             bookHeight: bookHeight,
-                            onBookTapped: { article in
-                                selectedArticle = article
-                                showingPreview = true
+                            onBookTapped: { article, frame in
+                                onSelectArticle(article, frame)
                             }
                         )
                         .frame(height: shelfHeight)

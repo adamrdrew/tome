@@ -5,11 +5,10 @@ struct SearchView: View {
     @State private var results: [Article] = []
     @State private var isSearching = false
     @State private var hasSearched = false
-    @State private var selectedArticle: Article?
-    @State private var showingPreview = false
     @State private var searchTask: Task<Void, Never>?
 
     let booksPerShelf: Int
+    let onSelectArticle: (Article, CGRect) -> Void
 
     var body: some View {
         VStack(spacing: 0) {
@@ -171,9 +170,8 @@ struct SearchView: View {
                         articles: shelfChunks[index],
                         bookWidth: 120,
                         bookHeight: 175,
-                        onBookTapped: { article in
-                            selectedArticle = article
-                            showingPreview = true
+                        onBookTapped: { article, frame in
+                            onSelectArticle(article, frame)
                         }
                     )
                     .frame(height: 290)
@@ -183,9 +181,6 @@ struct SearchView: View {
                     ))
                 }
             }
-        }
-        .sheet(item: $selectedArticle) { article in
-            ArticlePreviewSheet(article: article)
         }
     }
 

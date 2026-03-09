@@ -5,10 +5,12 @@ struct BookCoverView: View {
     let width: CGFloat
     let height: CGFloat
     var showTitle: Bool = true
-    var onTap: (() -> Void)? = nil
+    var onTap: ((CGRect) -> Void)? = nil
 
+    @Environment(\.hiddenBookId) private var hiddenBookId
     @State private var isPressed = false
     @State private var imageLoaded = false
+    @State private var coverFrame: CGRect = .zero
 
     private var coverGradient: LinearGradient {
         let colors = article.coverGradientColors
@@ -24,7 +26,7 @@ struct BookCoverView: View {
 
     var body: some View {
         Button {
-            onTap?()
+            onTap?(coverFrame)
         } label: {
             VStack(spacing: 5) {
                 // Title label above cover
@@ -116,12 +118,20 @@ struct BookCoverView: View {
                     axis: (x: 0, y: 1, z: 0),
                     perspective: 0.5
                 )
+                .background {
+                    GeometryReader { geo in
+                        Color.clear
+                            .onAppear { coverFrame = geo.frame(in: .named("content")) }
+                            .onChange(of: geo.size) { coverFrame = geo.frame(in: .named("content")) }
+                    }
+                }
 
             }
             // Explicit hit area for the entire button, unaffected by 3D transform
             .contentShape(Rectangle())
         }
         .buttonStyle(BookButtonStyle())
+        .opacity(hiddenBookId == article.id ? 0 : 1)
         .animation(.easeInOut(duration: 0.2), value: isPressed)
         .animation(.easeIn(duration: 0.4), value: imageLoaded)
     }
@@ -161,6 +171,19 @@ struct BookButtonStyle: ButtonStyle {
             .scaleEffect(configuration.isPressed ? 0.95 : 1.0)
             .brightness(configuration.isPressed ? -0.05 : 0)
             .animation(.spring(response: 0.3, dampingFraction: 0.7), value: configuration.isPressed)
+    }
+}
+
+// MARK: - Hidden Book Environment Key
+
+private struct HiddenBookIdKey: EnvironmentKey {
+    nonisolated static let defaultValue: Int? = nil
+}
+
+extension EnvironmentValues {
+    var hiddenBookId: Int? {
+        get { self[HiddenBookIdKey.self] }
+        set { self[HiddenBookIdKey.self] = newValue }
     }
 }
 
