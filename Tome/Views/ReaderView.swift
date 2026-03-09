@@ -153,9 +153,9 @@ struct ReaderView: View {
                     .lineSpacing(settings.lineSpacing)
                     .kerning(0.3)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.horizontal, 40)
-                    .padding(.top, 40)
-                    .padding(.bottom, 60)
+                    .padding(.horizontal, 90)
+                    .padding(.top, 90)
+                    .padding(.bottom, 90)
             }
             .scrollDisabled(true)
 

@@ -6,7 +6,7 @@ nonisolated enum TextPaginator {
         pageSize: CGSize,
         font: UIFont,
         lineSpacing: CGFloat,
-        margins: UIEdgeInsets = UIEdgeInsets(top: 40, left: 40, bottom: 60, right: 40)
+        margins: UIEdgeInsets = UIEdgeInsets(top: 50, left: 60, bottom: 60, right: 60)
     ) -> [String] {
         let textAreaWidth = pageSize.width - margins.left - margins.right
         let textAreaHeight = pageSize.height - margins.top - margins.bottom
