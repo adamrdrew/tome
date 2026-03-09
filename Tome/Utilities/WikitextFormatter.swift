@@ -32,13 +32,13 @@ enum ContentBlockFormatter {
         for block in blocks {
             switch block {
             case .heading(let level, let text):
-                // H2 = major section: start on a fresh page
+                // H2 = major section: always start on a fresh page
                 if level == 2 {
                     flushText()
                 }
 
                 let font: UIFont
-                var spacingBefore: CGFloat = 0
+                var spacingBefore: CGFloat
                 switch level {
                 case 2:
                     font = h2Font
@@ -51,48 +51,41 @@ enum ContentBlockFormatter {
                     spacingBefore = bodySize * 1.8
                 }
 
+                if elementCount == 0 { spacingBefore = 0 }
+
                 let style = NSMutableParagraphStyle()
+                style.paragraphSpacingBefore = spacingBefore
+                style.paragraphSpacing = bodySize * 0.5
                 style.lineSpacing = lineSpacing * 0.5
-                style.paragraphSpacingBefore =
-                    elementCount == 0 ? 0 : spacingBefore
-                style.paragraphSpacing = bodySize * 0.6
 
-                let attrs: [NSAttributedString.Key: Any] = [
-                    .font: font,
-                    .foregroundColor: headingColor,
-                    .paragraphStyle: style,
-                ]
-
-                // Use \n with the SAME attributes as the heading
-                // so the paragraph break is clean
                 if elementCount > 0 {
-                    currentText.append(
-                        NSAttributedString(string: "\n", attributes: attrs))
+                    currentText.append(NSAttributedString(string: "\n"))
                 }
                 currentText.append(
-                    NSAttributedString(string: text, attributes: attrs))
+                    NSAttributedString(string: text, attributes: [
+                        .font: font,
+                        .foregroundColor: headingColor,
+                        .paragraphStyle: style,
+                    ]))
                 elementCount += 1
 
             case .paragraph(let text):
                 let style = NSMutableParagraphStyle()
                 style.lineSpacing = lineSpacing
                 style.paragraphSpacingBefore =
-                    elementCount == 0 ? 0 : bodySize * 0.9
-                style.paragraphSpacing = bodySize * 0.1
-
-                let attrs: [NSAttributedString.Key: Any] = [
-                    .font: bodyFont,
-                    .foregroundColor: textColor,
-                    .paragraphStyle: style,
-                    .kern: 0.3 as NSNumber,
-                ]
+                    elementCount == 0 ? 0 : bodySize * 0.8
+                style.paragraphSpacing = 0
 
                 if elementCount > 0 {
-                    currentText.append(
-                        NSAttributedString(string: "\n", attributes: attrs))
+                    currentText.append(NSAttributedString(string: "\n"))
                 }
                 currentText.append(
-                    NSAttributedString(string: text, attributes: attrs))
+                    NSAttributedString(string: text, attributes: [
+                        .font: bodyFont,
+                        .foregroundColor: textColor,
+                        .paragraphStyle: style,
+                        .kern: 0.3 as NSNumber,
+                    ]))
                 elementCount += 1
 
             case .image(let url, let caption):

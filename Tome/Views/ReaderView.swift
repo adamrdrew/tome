@@ -167,7 +167,7 @@ struct ReaderView: View {
 
     private func textPageView(attrString: NSAttributedString, pageNumber: Int) -> some View {
         VStack(spacing: 0) {
-            Text(convertToAttributedString(attrString))
+            AttributedTextView(attributedString: attrString)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.horizontal, 90)
                 .padding(.top, 90)
@@ -421,14 +421,6 @@ struct ReaderView: View {
                 await MainActor.run { failedImages.insert(url) }
             }
         }
-    }
-
-    private func convertToAttributedString(_ nsAttrStr: NSAttributedString) -> AttributedString {
-        // Use explicit UIKit scope to preserve paragraph styles
-        if let result = try? AttributedString(nsAttrStr, including: \.uiKit) {
-            return result
-        }
-        return AttributedString(nsAttrStr)
     }
 
     private func loadBookmark() {
