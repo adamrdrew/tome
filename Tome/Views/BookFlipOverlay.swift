@@ -7,7 +7,6 @@ struct BookFlipOverlay: View {
 
     @State private var displayedArticle: Article?
     @State private var isExpanded = false
-    @State private var proxyOpacity: Double = 1
     @State private var isLoadingContent = false
     @State private var showReader = false
     @State private var readerContent: String?
@@ -48,7 +47,6 @@ struct BookFlipOverlay: View {
                             radius: isExpanded ? 30 : 6,
                             y: isExpanded ? 10 : 3
                         )
-                        .opacity(proxyOpacity)
                         .position(
                             x: isExpanded ? centerX : sourceX,
                             y: isExpanded ? centerY : sourceY
@@ -88,17 +86,7 @@ struct BookFlipOverlay: View {
 
     private func dismiss() {
         isExpanded = false
-        // Near the end of the spring, crossfade: fade out proxy while real book fades back in
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) {
-            // Unhide the real book (triggers its opacity back to 1)
-            article = nil
-            // Fade out the proxy over 400ms to blend smoothly with the real book
-            withAnimation(.easeOut(duration: 0.4)) {
-                proxyOpacity = 0
-            }
-        }
-        // Clean up after everything settles
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.65) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
             resetState()
         }
     }
@@ -107,7 +95,6 @@ struct BookFlipOverlay: View {
         displayedArticle = nil
         article = nil
         isExpanded = false
-        proxyOpacity = 1
         readerContent = nil
         isLoadingContent = false
         isSaved = false
@@ -120,183 +107,174 @@ struct BookFlipOverlay: View {
         ZStack {
             // Book cover background — visible when collapsed
             coverFace(article: article)
-                .opacity(isExpanded ? 0 : 1)
-
-            // Card background — visible when expanded
-            Color(red: 0.14, green: 0.10, blue: 0.08)
-                .opacity(isExpanded ? 1 : 0)
 
             // Card content — visible when expanded
-            ScrollView {
-                VStack(spacing: 0) {
-                    if let url = article.thumbnailURL {
-                        AsyncImage(url: url) { phase in
-                            if case .success(let image) = phase {
-                                image
-                                    .resizable()
-                                    .aspectRatio(contentMode: .fill)
-                                    .frame(maxWidth: .infinity)
-                                    .frame(height: 240)
-                                    .clipped()
-                                    .overlay(
-                                        LinearGradient(
-                                            colors: [.clear, Color(red: 0.14, green: 0.10, blue: 0.08)],
-                                            startPoint: .center,
-                                            endPoint: .bottom
-                                        )
-                                    )
+            Group {
+                Color(red: 0.14, green: 0.10, blue: 0.08)
+
+                ScrollView {
+                    VStack(spacing: 0) {
+                        if let url = article.thumbnailURL {
+                            AsyncImage(url: url) { phase in
+                                if case .success(let image) = phase {
+                                    image
+                                        .resizable()
+                                        .aspectRatio(contentMode: .fill)
+                                        .frame(maxWidth: .infinity)
+                                        .frame(height: 240)
+                                        .clipped()
+                                }
                             }
-                        }
-                    } else {
-                        let colors = article.coverGradientColors
-                        LinearGradient(
-                            colors: [Color(hex: colors.primary), Color(hex: colors.secondary)],
-                            startPoint: .topLeading,
-                            endPoint: .bottomTrailing
-                        )
-                        .frame(height: 140)
-                        .overlay(
+                        } else {
+                            let colors = article.coverGradientColors
                             LinearGradient(
-                                colors: [.clear, Color(red: 0.14, green: 0.10, blue: 0.08)],
-                                startPoint: .top,
-                                endPoint: .bottom
+                                colors: [Color(hex: colors.primary), Color(hex: colors.secondary)],
+                                startPoint: .topLeading,
+                                endPoint: .bottomTrailing
                             )
-                        )
-                    }
-
-                    VStack(alignment: .leading, spacing: 16) {
-                        Text(article.displayTitle)
-                            .font(.system(size: 26, weight: .bold, design: .serif))
-                            .foregroundStyle(Color(red: 0.92, green: 0.87, blue: 0.78))
-
-                        Rectangle()
-                            .fill(
+                            .frame(height: 140)
+                            .overlay(
                                 LinearGradient(
-                                    colors: [
-                                        Color(red: 0.65, green: 0.50, blue: 0.35),
-                                        Color(red: 0.65, green: 0.50, blue: 0.35).opacity(0),
-                                    ],
-                                    startPoint: .leading,
-                                    endPoint: .trailing
+                                    colors: [.clear, Color(red: 0.14, green: 0.10, blue: 0.08)],
+                                    startPoint: .top,
+                                    endPoint: .bottom
                                 )
                             )
-                            .frame(height: 1)
+                        }
 
-                        Text(article.extract)
-                            .font(.system(size: 15, design: .serif))
-                            .foregroundStyle(Color(red: 0.75, green: 0.70, blue: 0.62))
-                            .lineSpacing(5)
+                        VStack(alignment: .leading, spacing: 16) {
+                            Text(article.displayTitle)
+                                .font(.system(size: 26, weight: .bold, design: .serif))
+                                .foregroundStyle(Color(red: 0.92, green: 0.87, blue: 0.78))
 
-                        Spacer(minLength: 80)
+                            Rectangle()
+                                .fill(
+                                    LinearGradient(
+                                        colors: [
+                                            Color(red: 0.65, green: 0.50, blue: 0.35),
+                                            Color(red: 0.65, green: 0.50, blue: 0.35).opacity(0),
+                                        ],
+                                        startPoint: .leading,
+                                        endPoint: .trailing
+                                    )
+                                )
+                                .frame(height: 1)
+
+                            Text(article.extract)
+                                .font(.system(size: 15, design: .serif))
+                                .foregroundStyle(Color(red: 0.75, green: 0.70, blue: 0.62))
+                                .lineSpacing(5)
+
+                            Spacer(minLength: 80)
+                        }
+                        .padding(.horizontal, 24)
+                        .padding(.top, 16)
                     }
-                    .padding(.horizontal, 24)
-                    .padding(.top, 16)
                 }
-            }
-            .opacity(isExpanded ? 1 : 0)
 
-            VStack {
-                HStack {
+                VStack {
+                    HStack {
+                        Spacer()
+                        Button {
+                            dismiss()
+                        } label: {
+                            Image(systemName: "xmark.circle.fill")
+                                .font(.system(size: 28))
+                                .foregroundStyle(.white.opacity(0.5))
+                                .shadow(color: .black.opacity(0.3), radius: 4)
+                        }
+                        .padding(16)
+                    }
                     Spacer()
-                    Button {
-                        dismiss()
-                    } label: {
-                        Image(systemName: "xmark.circle.fill")
-                            .font(.system(size: 28))
-                            .foregroundStyle(.white.opacity(0.5))
-                            .shadow(color: .black.opacity(0.3), radius: 4)
-                    }
-                    .padding(16)
                 }
-                Spacer()
-            }
-            .opacity(isExpanded ? 1 : 0)
 
-            VStack {
-                Spacer()
-                actionBar(article: article)
+                VStack {
+                    Spacer()
+                    actionBar(article: article)
+                }
             }
             .opacity(isExpanded ? 1 : 0)
         }
     }
 
     // MARK: - Book Cover Face
+    // Rendered at fixed book dimensions so the image crop exactly matches the shelf book.
 
     private func coverFace(article: Article) -> some View {
         let colors = article.coverGradientColors
-        return GeometryReader { geo in
-            let w = geo.size.width
-            let h = geo.size.height
+        let bookW = max(1, originFrame.width)
+        let bookH = max(1, originFrame.height)
 
-            ZStack {
-                Rectangle()
-                    .fill(
-                        LinearGradient(
-                            colors: [Color(hex: colors.primary), Color(hex: colors.secondary)],
-                            startPoint: .topLeading,
-                            endPoint: .bottomTrailing
-                        )
+        return ZStack {
+            Rectangle()
+                .fill(
+                    LinearGradient(
+                        colors: [Color(hex: colors.primary), Color(hex: colors.secondary)],
+                        startPoint: .topLeading,
+                        endPoint: .bottomTrailing
                     )
+                )
 
-                if let url = article.thumbnailURL {
-                    AsyncImage(url: url) { phase in
-                        if case .success(let image) = phase {
-                            image
-                                .resizable()
-                                .aspectRatio(contentMode: .fill)
-                                .frame(width: w, height: h)
-                                .clipped()
-                        }
-                    }
-                } else {
-                    VStack(spacing: 8) {
-                        Spacer()
-                        Rectangle()
-                            .fill(.white.opacity(0.3))
-                            .frame(width: w * 0.6, height: 1)
-                        Text(article.displayTitle)
-                            .font(.system(size: min(14, w * 0.12), weight: .semibold, design: .serif))
-                            .foregroundStyle(.white.opacity(0.9))
-                            .multilineTextAlignment(.center)
-                            .lineLimit(4)
-                            .padding(.horizontal, 8)
-                        Rectangle()
-                            .fill(.white.opacity(0.3))
-                            .frame(width: w * 0.4, height: 1)
-                        Spacer()
-                        Spacer()
+            if let url = article.thumbnailURL {
+                AsyncImage(url: url) { phase in
+                    if case .success(let image) = phase {
+                        image
+                            .resizable()
+                            .aspectRatio(contentMode: .fill)
+                            .frame(width: bookW, height: bookH)
+                            .clipped()
                     }
                 }
-
-                // Spine highlight
-                HStack(spacing: 0) {
-                    LinearGradient(
-                        colors: [.white.opacity(0.25), .white.opacity(0.05), .clear],
-                        startPoint: .leading,
-                        endPoint: .trailing
-                    )
-                    .frame(width: 8)
+            } else {
+                VStack(spacing: 8) {
                     Spacer()
-                }
-
-                // Top/bottom edge darkening
-                VStack(spacing: 0) {
-                    LinearGradient(
-                        colors: [.black.opacity(0.15), .clear],
-                        startPoint: .top,
-                        endPoint: .bottom
-                    )
-                    .frame(height: 6)
+                    Rectangle()
+                        .fill(.white.opacity(0.3))
+                        .frame(width: bookW * 0.6, height: 1)
+                    Text(article.displayTitle)
+                        .font(.system(size: min(14, bookW * 0.12), weight: .semibold, design: .serif))
+                        .foregroundStyle(.white.opacity(0.9))
+                        .multilineTextAlignment(.center)
+                        .lineLimit(4)
+                        .padding(.horizontal, 8)
+                    Rectangle()
+                        .fill(.white.opacity(0.3))
+                        .frame(width: bookW * 0.4, height: 1)
                     Spacer()
-                    LinearGradient(
-                        colors: [.clear, .black.opacity(0.2)],
-                        startPoint: .top,
-                        endPoint: .bottom
-                    )
-                    .frame(height: 12)
+                    Spacer()
                 }
             }
+
+            // Spine highlight
+            HStack(spacing: 0) {
+                LinearGradient(
+                    colors: [.white.opacity(0.25), .white.opacity(0.05), .clear],
+                    startPoint: .leading,
+                    endPoint: .trailing
+                )
+                .frame(width: 8)
+                Spacer()
+            }
+
+            // Top/bottom edge darkening
+            VStack(spacing: 0) {
+                LinearGradient(
+                    colors: [.black.opacity(0.15), .clear],
+                    startPoint: .top,
+                    endPoint: .bottom
+                )
+                .frame(height: 6)
+                Spacer()
+                LinearGradient(
+                    colors: [.clear, .black.opacity(0.2)],
+                    startPoint: .top,
+                    endPoint: .bottom
+                )
+                .frame(height: 12)
+            }
         }
+        .frame(width: bookW, height: bookH)
+        .clipped()
     }
 
     // MARK: - Action Bar
