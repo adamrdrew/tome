@@ -112,18 +112,10 @@ struct BookCoverView: View {
                 .clipShape(RoundedRectangle(cornerRadius: 4))
                 .shadow(color: .black.opacity(0.4), radius: 4, x: 2, y: 4)
                 .shadow(color: .black.opacity(0.2), radius: 1, x: 1, y: 1)
-                // Apply 3D visual effect without distorting hit area
-                .rotation3DEffect(
-                    .degrees(isPressed ? 0 : 2),
-                    axis: (x: 0, y: 1, z: 0),
-                    perspective: 0.5
-                )
-                .background {
-                    GeometryReader { geo in
-                        Color.clear
-                            .onAppear { coverFrame = geo.frame(in: .named("content")) }
-                            .onChange(of: geo.size) { coverFrame = geo.frame(in: .named("content")) }
-                    }
+                .onGeometryChange(for: CGRect.self) { proxy in
+                    proxy.frame(in: .named("content"))
+                } action: { newFrame in
+                    coverFrame = newFrame
                 }
 
             }
