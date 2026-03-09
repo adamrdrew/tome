@@ -52,28 +52,31 @@ struct ReaderView: View {
                     }
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                 } else {
-                    // Page content
-                    TabView(selection: $currentPage) {
-                        // Title page
-                        titlePage
-                            .tag(0)
-
-                        // Content pages (text + image interleaved)
-                        ForEach(pages.indices, id: \.self) { index in
-                            pageContent(for: pages[index], index: index)
-                                .tag(index + 1)
+                    // Page content with page curl animation
+                    PageCurlView(
+                        pageCount: totalPages,
+                        currentPage: $currentPage,
+                        onPageTurnStarted: {
+                            withAnimation(.easeOut(duration: 0.25)) {
+                                showControls = false
+                            }
+                        },
+                        onCenterTapped: {
+                            withAnimation(.easeInOut(duration: 0.25)) {
+                                showControls.toggle()
+                            }
                         }
+                    ) { index in
+                        AnyView(
+                            self.fullPageContent(for: index)
+                                .frame(width: geo.size.width, height: geo.size.height)
+                                .background(settings.theme.backgroundColor)
+                        )
                     }
-                    .tabViewStyle(.page(indexDisplayMode: .never))
-
-                    // Tap zones for page turning
-                    tapZones
+                    .ignoresSafeArea()
 
                     // Controls overlay
-                    if showControls {
-                        controlsOverlay
-                            .transition(.opacity.combined(with: .move(edge: .top)))
-                    }
+                    controlsOverlay
                 }
             }
             .onAppear {
@@ -97,7 +100,6 @@ struct ReaderView: View {
                 .presentationDetents([.medium])
         }
         .statusBarHidden(!showControls)
-        .animation(.easeInOut(duration: 0.25), value: showControls)
     }
 
     // MARK: - Title Page
@@ -156,12 +158,17 @@ struct ReaderView: View {
     // MARK: - Page Content
 
     @ViewBuilder
-    private func pageContent(for page: ReaderPage, index: Int) -> some View {
-        switch page {
-        case .text(let attrString):
-            textPageView(attrString: attrString, pageNumber: index + 1)
-        case .image(let url, let caption):
-            imagePageView(url: url, caption: caption)
+    private func fullPageContent(for index: Int) -> some View {
+        if index == 0 {
+            titlePage
+        } else {
+            let page = pages[index - 1]
+            switch page {
+            case .text(let attrString):
+                textPageView(attrString: attrString, pageNumber: index)
+            case .image(let url, let caption):
+                imagePageView(url: url, caption: caption)
+            }
         }
     }
 
@@ -217,117 +224,87 @@ struct ReaderView: View {
         }
     }
 
-    // MARK: - Tap Zones
-
-    private var tapZones: some View {
-        HStack(spacing: 0) {
-            // Left tap - previous page
-            Color.clear
-                .contentShape(Rectangle())
-                .onTapGesture {
-                    if currentPage > 0 {
-                        withAnimation(.easeInOut(duration: 0.3)) {
-                            currentPage -= 1
-                        }
-                    }
-                }
-                .frame(maxWidth: .infinity)
-
-            // Center tap - toggle controls
-            Color.clear
-                .contentShape(Rectangle())
-                .onTapGesture {
-                    withAnimation(.easeInOut(duration: 0.25)) {
-                        showControls.toggle()
-                    }
-                }
-                .frame(width: 200)
-
-            // Right tap - next page
-            Color.clear
-                .contentShape(Rectangle())
-                .onTapGesture {
-                    if currentPage < pages.count {
-                        withAnimation(.easeInOut(duration: 0.3)) {
-                            currentPage += 1
-                        }
-                    }
-                }
-                .frame(maxWidth: .infinity)
-        }
-    }
-
     // MARK: - Controls Overlay
 
     private var controlsOverlay: some View {
         VStack {
             // Top bar
-            HStack {
-                Button {
-                    dismiss()
-                } label: {
-                    HStack(spacing: 6) {
-                        Image(systemName: "chevron.left")
-                        Text("Library")
-                    }
-                    .font(.system(size: 16, design: .serif))
-                    .foregroundStyle(settings.theme.textColor)
-                }
-
-                Spacer()
-
-                Text(article.displayTitle)
-                    .font(.system(size: 15, weight: .medium, design: .serif))
-                    .foregroundStyle(settings.theme.secondaryTextColor)
-                    .lineLimit(1)
-
-                Spacer()
-
-                HStack(spacing: 16) {
-                    // Bookmark button
-                    Button {
-                        withAnimation(.spring(response: 0.3)) {
-                            saveBookmark()
-                        }
-                    } label: {
-                        Image(systemName: hasBookmark ? "bookmark.fill" : "bookmark")
-                            .font(.system(size: 18))
-                            .foregroundStyle(hasBookmark
-                                ? Color(red: 0.85, green: 0.55, blue: 0.25)
-                                : settings.theme.textColor)
-                            .symbolEffect(.bounce, value: hasBookmark)
-                    }
-
-                    // Settings button
-                    Button {
-                        showSettings = true
-                    } label: {
-                        Image(systemName: "textformat.size")
-                            .font(.system(size: 18))
-                            .foregroundStyle(settings.theme.textColor)
-                    }
-                }
-            }
-            .padding(.horizontal, 20)
-            .padding(.vertical, 12)
-            .background(
-                settings.theme.backgroundColor.opacity(0.95)
-                    .shadow(color: .black.opacity(0.1), radius: 8, y: 4)
-            )
+            topBar
+                .offset(y: showControls ? 0 : -100)
 
             Spacer()
 
             // Bottom page scrubber
             if pages.count > 1 {
-                pageScrubber
-                    .padding(.horizontal, 20)
-                    .padding(.vertical, 12)
-                    .background(
-                        settings.theme.backgroundColor.opacity(0.95)
-                            .shadow(color: .black.opacity(0.1), radius: 8, y: -4)
-                    )
+                bottomBar
+                    .offset(y: showControls ? 0 : 100)
             }
         }
+        .allowsHitTesting(showControls)
+        .animation(.easeInOut(duration: 0.25), value: showControls)
+    }
+
+    private var topBar: some View {
+        HStack {
+            Button {
+                dismiss()
+            } label: {
+                HStack(spacing: 6) {
+                    Image(systemName: "chevron.left")
+                    Text("Library")
+                }
+                .font(.system(size: 16, design: .serif))
+                .foregroundStyle(settings.theme.textColor)
+            }
+
+            Spacer()
+
+            Text(article.displayTitle)
+                .font(.system(size: 15, weight: .medium, design: .serif))
+                .foregroundStyle(settings.theme.secondaryTextColor)
+                .lineLimit(1)
+
+            Spacer()
+
+            HStack(spacing: 16) {
+                Button {
+                    withAnimation(.spring(response: 0.3)) {
+                        saveBookmark()
+                    }
+                } label: {
+                    Image(systemName: hasBookmark ? "bookmark.fill" : "bookmark")
+                        .font(.system(size: 18))
+                        .foregroundStyle(hasBookmark
+                            ? Color(red: 0.85, green: 0.55, blue: 0.25)
+                            : settings.theme.textColor)
+                        .symbolEffect(.bounce, value: hasBookmark)
+                }
+
+                Button {
+                    showSettings = true
+                } label: {
+                    Image(systemName: "textformat.size")
+                        .font(.system(size: 18))
+                        .foregroundStyle(settings.theme.textColor)
+                }
+            }
+        }
+        .padding(.horizontal, 20)
+        .padding(.vertical, 12)
+        .background(
+            settings.theme.backgroundColor.opacity(0.95)
+                .shadow(color: .black.opacity(0.1), radius: 8, y: 4)
+        )
+    }
+
+    private var bottomBar: some View {
+        pageScrubber
+            .padding(.horizontal, 20)
+            .padding(.vertical, 12)
+            .background(
+                settings.theme.backgroundColor.opacity(0.95)
+                    .shadow(color: .black.opacity(0.1), radius: 8, y: -4)
+            )
     }
 
     private var pageScrubber: some View {
