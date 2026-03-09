@@ -176,7 +176,7 @@ struct SearchView: View {
                             showingPreview = true
                         }
                     )
-                    .frame(height: 250)
+                    .frame(height: 290)
                     .transition(.asymmetric(
                         insertion: .move(edge: .bottom).combined(with: .opacity),
                         removal: .opacity

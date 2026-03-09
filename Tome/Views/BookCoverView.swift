@@ -26,7 +26,18 @@ struct BookCoverView: View {
         Button {
             onTap?()
         } label: {
-            VStack(spacing: 6) {
+            VStack(spacing: 5) {
+                // Title label above cover
+                if showTitle {
+                    Text(article.displayTitle)
+                        .font(.system(size: 11, weight: .medium, design: .serif))
+                        .foregroundStyle(.white.opacity(0.85))
+                        .lineLimit(2)
+                        .truncationMode(.tail)
+                        .multilineTextAlignment(.center)
+                        .frame(width: width, height: 30, alignment: .top)
+                }
+
                 // Book cover
                 ZStack {
                     // Book body with gradient
@@ -106,15 +117,6 @@ struct BookCoverView: View {
                     perspective: 0.5
                 )
 
-                // Title label
-                if showTitle {
-                    Text(article.displayTitle)
-                        .font(.system(size: 11, weight: .medium, design: .serif))
-                        .foregroundStyle(.white.opacity(0.9))
-                        .lineLimit(2)
-                        .multilineTextAlignment(.center)
-                        .frame(width: width)
-                }
             }
             // Explicit hit area for the entire button, unaffected by 3D transform
             .contentShape(Rectangle())

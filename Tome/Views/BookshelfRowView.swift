@@ -6,13 +6,20 @@ struct BookshelfRowView: View {
     let bookHeight: CGFloat
     let onBookTapped: (Article) -> Void
 
+    // The shelf plank sits at the bottom; books rest on top of it
+    private let shelfSurfaceHeight: CGFloat = 22
+    private let shelfLipHeight: CGFloat = 8
+    private let shelfShadowHeight: CGFloat = 10
+    private var shelfTotalHeight: CGFloat { shelfSurfaceHeight + shelfLipHeight + shelfShadowHeight }
+
     var body: some View {
         ZStack(alignment: .bottom) {
             // Shelf graphic (no hit testing — books handle taps)
             shelfGraphic
                 .allowsHitTesting(false)
 
-            // Books on shelf
+            // Books sitting on the shelf surface
+            // The bottom of each book cover should align with the top of the shelf plank
             HStack(alignment: .bottom, spacing: 14) {
                 ForEach(articles) { article in
                     BookCoverView(
@@ -21,16 +28,17 @@ struct BookshelfRowView: View {
                         height: bookHeight,
                         onTap: { onBookTapped(article) }
                     )
-                    .padding(.bottom, 28)
                 }
             }
             .padding(.horizontal, 20)
+            // Push books up so their bottom edge rests on the shelf surface top
+            .padding(.bottom, shelfLipHeight + shelfShadowHeight)
         }
     }
 
     private var shelfGraphic: some View {
         VStack(spacing: 0) {
-            Spacer()
+            Spacer(minLength: 0)
 
             // Shelf surface
             ZStack {
@@ -47,7 +55,7 @@ struct BookshelfRowView: View {
                             endPoint: .bottom
                         )
                     )
-                    .frame(height: 22)
+                    .frame(height: shelfSurfaceHeight)
 
                 // Wood grain lines
                 VStack(spacing: 3) {
@@ -57,7 +65,7 @@ struct BookshelfRowView: View {
                             .frame(height: 0.5)
                     }
                 }
-                .frame(height: 22)
+                .frame(height: shelfSurfaceHeight)
             }
 
             // Shelf front lip
@@ -72,7 +80,7 @@ struct BookshelfRowView: View {
                         endPoint: .bottom
                     )
                 )
-                .frame(height: 8)
+                .frame(height: shelfLipHeight)
                 .shadow(color: .black.opacity(0.35), radius: 6, y: 4)
 
             // Shelf bottom shadow
@@ -81,7 +89,7 @@ struct BookshelfRowView: View {
                 startPoint: .top,
                 endPoint: .bottom
             )
-            .frame(height: 10)
+            .frame(height: shelfShadowHeight)
         }
     }
 }
