@@ -409,6 +409,7 @@ struct ReaderView: View {
     private func saveBookmark() {
         if let saved = savedArticles.first {
             saved.bookmarkPage = currentPage
+            try? modelContext.save()
         }
     }
 }

@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 struct BookCoverView: View {
     let article: Article
@@ -47,7 +48,15 @@ struct BookCoverView: View {
                         .fill(coverGradient)
 
                     // Cover image
-                    if let url = article.thumbnailURL {
+                    if let data = article.cachedThumbnailData, let uiImage = UIImage(data: data) {
+                        Image(uiImage: uiImage)
+                            .resizable()
+                            .aspectRatio(contentMode: .fill)
+                            .frame(width: width, height: height)
+                            .clipped()
+                            .clipShape(RoundedRectangle(cornerRadius: 4))
+                            .allowsHitTesting(false)
+                    } else if let url = article.thumbnailURL {
                         AsyncImage(url: url) { phase in
                             switch phase {
                             case .success(let image):
@@ -62,7 +71,6 @@ struct BookCoverView: View {
                             case .failure:
                                 coverOverlay
                             default:
-                                // Use the gradient as placeholder instead of Color.clear
                                 EmptyView()
                             }
                         }

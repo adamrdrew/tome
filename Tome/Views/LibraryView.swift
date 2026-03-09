@@ -14,9 +14,9 @@ struct LibraryView: View {
         } else {
             ScrollView(.vertical, showsIndicators: false) {
                 VStack(spacing: 0) {
-                    ForEach(shelfChunks.indices, id: \.self) { index in
+                    ForEach(shelfChunks, id: \.self) { chunk in
                         BookshelfRowView(
-                            articles: shelfChunks[index],
+                            articles: chunk,
                             bookWidth: bookWidth,
                             bookHeight: bookHeight,
                             onBookTapped: { article, frame in

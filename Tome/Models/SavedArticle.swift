@@ -9,6 +9,7 @@ class SavedArticle {
     var originalImageURLString: String?
     var extract: String
     var fullContent: String?
+    @Attribute(.externalStorage) var thumbnailImageData: Data?
     var dateAdded: Date
     var bookmarkPage: Int
     var isFavorite: Bool
@@ -20,6 +21,7 @@ class SavedArticle {
         originalImageURLString: String? = nil,
         extract: String,
         fullContent: String? = nil,
+        thumbnailImageData: Data? = nil,
         dateAdded: Date = .now,
         bookmarkPage: Int = 0,
         isFavorite: Bool = true
@@ -30,6 +32,7 @@ class SavedArticle {
         self.originalImageURLString = originalImageURLString
         self.extract = extract
         self.fullContent = fullContent
+        self.thumbnailImageData = thumbnailImageData
         self.dateAdded = dateAdded
         self.bookmarkPage = bookmarkPage
         self.isFavorite = isFavorite
@@ -51,7 +54,8 @@ class SavedArticle {
             title: title,
             extract: extract,
             thumbnailURL: thumbnailURL,
-            originalImageURL: originalImageURL
+            originalImageURL: originalImageURL,
+            cachedThumbnailData: thumbnailImageData
         )
     }
 }

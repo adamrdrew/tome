@@ -6,6 +6,7 @@ struct Article: Identifiable, Hashable, Sendable {
     let extract: String
     let thumbnailURL: URL?
     let originalImageURL: URL?
+    let cachedThumbnailData: Data?
 
     var displayTitle: String {
         title.replacingOccurrences(of: "_", with: " ")

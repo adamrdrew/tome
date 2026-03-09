@@ -68,7 +68,8 @@ enum WikipediaService {
             title: summary.title,
             extract: summary.extract,
             thumbnailURL: summary.thumbnail.flatMap { URL(string: $0.source) },
-            originalImageURL: summary.originalimage.flatMap { URL(string: $0.source) }
+            originalImageURL: summary.originalimage.flatMap { URL(string: $0.source) },
+            cachedThumbnailData: nil
         )
     }
 

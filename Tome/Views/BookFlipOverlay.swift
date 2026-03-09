@@ -1,5 +1,6 @@
 import SwiftUI
 import SwiftData
+import UIKit
 
 struct BookFlipOverlay: View {
     @Binding var article: Article?
@@ -87,6 +88,15 @@ struct BookFlipOverlay: View {
     private func dismiss() {
         isExpanded = false
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
+            resetState()
+        }
+    }
+
+    private func dismissWithFade() {
+        withAnimation(.easeOut(duration: 0.25)) {
+            displayedArticle = nil
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
             resetState()
         }
     }
@@ -215,7 +225,13 @@ struct BookFlipOverlay: View {
                     )
                 )
 
-            if let url = article.thumbnailURL {
+            if let data = article.cachedThumbnailData, let uiImage = UIImage(data: data) {
+                Image(uiImage: uiImage)
+                    .resizable()
+                    .aspectRatio(contentMode: .fill)
+                    .frame(width: bookW, height: bookH)
+                    .clipped()
+            } else if let url = article.thumbnailURL {
                 AsyncImage(url: url) { phase in
                     if case .success(let image) = phase {
                         image
@@ -374,33 +390,66 @@ struct BookFlipOverlay: View {
 
         if let existing = try? modelContext.fetch(descriptor).first {
             modelContext.delete(existing)
-            isSaved = false
+            try? modelContext.save()
+            dismissWithFade()
+            return
         } else {
             let saved = SavedArticle(
                 title: article.title,
                 pageId: article.id,
                 thumbnailURLString: article.thumbnailURL?.absoluteString,
                 originalImageURLString: article.originalImageURL?.absoluteString,
-                extract: article.extract
+                extract: article.extract,
+                fullContent: readerContent
             )
             modelContext.insert(saved)
             isSaved = true
+
+            Task {
+                // Fetch thumbnail image
+                if let url = article.thumbnailURL ?? article.originalImageURL {
+                    if let (data, _) = try? await URLSession.shared.data(from: url) {
+                        saved.thumbnailImageData = data
+                    }
+                }
+                // Fetch full content if not already loaded
+                if readerContent == nil {
+                    if let content = try? await WikipediaService.getFullContent(title: article.title) {
+                        saved.fullContent = content
+                    }
+                }
+                try? modelContext.save()
+            }
         }
+        try? modelContext.save()
     }
 
     private func loadAndRead(article: Article) {
         isLoadingContent = true
+
+        // Check for cached content in SwiftData first
+        let pageId = article.id
+        let descriptor = FetchDescriptor<SavedArticle>(
+            predicate: #Predicate<SavedArticle> { $0.pageId == pageId }
+        )
+        let saved = try? modelContext.fetch(descriptor).first
+
+        if let cached = saved?.fullContent {
+            readerContent = cached
+            isLoadingContent = false
+            showReader = true
+            return
+        }
+
         Task {
             do {
                 let content = try await WikipediaService.getFullContent(title: article.title)
                 readerContent = content
 
-                let pageId = article.id
-                let descriptor = FetchDescriptor<SavedArticle>(
-                    predicate: #Predicate<SavedArticle> { $0.pageId == pageId }
-                )
-                if let saved = try? modelContext.fetch(descriptor).first {
+                // Cache content in SwiftData if article is saved
+                if let saved {
                     saved.fullContent = content
+                    try? modelContext.save()
                 }
 
                 isLoadingContent = false

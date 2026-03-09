@@ -250,23 +250,49 @@ struct ArticlePreviewSheet: View {
                 pageId: article.id,
                 thumbnailURLString: article.thumbnailURL?.absoluteString,
                 originalImageURLString: article.originalImageURL?.absoluteString,
-                extract: article.extract
+                extract: article.extract,
+                fullContent: fullContent
             )
             modelContext.insert(saved)
             isSaved = true
+
+            Task {
+                // Fetch thumbnail image
+                if let url = article.thumbnailURL ?? article.originalImageURL {
+                    if let (data, _) = try? await URLSession.shared.data(from: url) {
+                        saved.thumbnailImageData = data
+                    }
+                }
+                // Fetch full content if not already loaded
+                if fullContent == nil {
+                    if let content = try? await WikipediaService.getFullContent(title: article.title) {
+                        saved.fullContent = content
+                    }
+                }
+                try? modelContext.save()
+            }
         }
+        try? modelContext.save()
     }
 
     private func loadAndRead() {
+        // Use cached content from SwiftData if available
+        if let cached = savedArticles.first?.fullContent {
+            fullContent = cached
+            showReader = true
+            return
+        }
+
         isLoadingContent = true
         Task {
             do {
                 let content = try await WikipediaService.getFullContent(title: article.title)
                 fullContent = content
 
-                // Also save content to SwiftData if saved
+                // Cache content in SwiftData if saved
                 if let saved = savedArticles.first {
                     saved.fullContent = content
+                    try? modelContext.save()
                 }
 
                 isLoadingContent = false
