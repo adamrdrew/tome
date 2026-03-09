@@ -16,22 +16,33 @@ enum ContentBlockFormatter {
         let h3Font = boldFont(from: bodyFont, size: bodySize * 1.15)
         let h4Font = boldFont(from: bodyFont, size: bodySize * 1.05)
 
-        // Pre-process: swap [heading, image] → [image, heading]
+        // Pre-process: move headings that appear before images to after them,
         // so headings flow with text instead of sitting alone before an image page.
+        // Handles consecutive headings (h2, h3, ...) and consecutive images.
         var reordered: [ContentBlock] = []
         var i = 0
         while i < blocks.count {
-            if case .heading = blocks[i],
-               i + 1 < blocks.count,
-               blocks[i + 1].isImage
-            {
-                // Emit the image first, then the heading
-                reordered.append(blocks[i + 1])
-                reordered.append(blocks[i])
-                i += 2
-            } else {
-                reordered.append(blocks[i])
+            // Collect a run of consecutive headings
+            var headings: [ContentBlock] = []
+            while i < blocks.count, case .heading = blocks[i] {
+                headings.append(blocks[i])
                 i += 1
+            }
+
+            // If headings are followed by image(s), emit images first then headings
+            if !headings.isEmpty, i < blocks.count, blocks[i].isImage {
+                while i < blocks.count, blocks[i].isImage {
+                    reordered.append(blocks[i])
+                    i += 1
+                }
+                reordered.append(contentsOf: headings)
+            } else {
+                // No image follows — emit headings as-is
+                reordered.append(contentsOf: headings)
+                if i < blocks.count {
+                    reordered.append(blocks[i])
+                    i += 1
+                }
             }
         }
 
