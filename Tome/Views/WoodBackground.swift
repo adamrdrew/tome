@@ -16,25 +16,20 @@ struct WoodBackground: View {
                 endPoint: .bottomTrailing
             )
 
-            // Subtle grain texture (simulated with overlapping gradients)
-            VStack(spacing: 0) {
-                ForEach(0..<20, id: \.self) { i in
-                    Rectangle()
-                        .fill(
-                            LinearGradient(
-                                colors: [
-                                    .white.opacity(Double.random(in: 0.01...0.03)),
-                                    .clear,
-                                    .black.opacity(Double.random(in: 0.01...0.04)),
-                                ],
-                                startPoint: .leading,
-                                endPoint: .trailing
-                            )
-                        )
-                        .frame(height: CGFloat.random(in: 30...80))
-                        .offset(x: CGFloat(i % 3) * 10 - 10)
-                }
-            }
+            // Subtle horizontal wood-grain shading
+            LinearGradient(
+                stops: [
+                    .init(color: .white.opacity(0.0), location: 0.0),
+                    .init(color: .white.opacity(0.02), location: 0.15),
+                    .init(color: .black.opacity(0.02), location: 0.3),
+                    .init(color: .white.opacity(0.01), location: 0.5),
+                    .init(color: .black.opacity(0.03), location: 0.7),
+                    .init(color: .white.opacity(0.01), location: 0.85),
+                    .init(color: .black.opacity(0.01), location: 1.0),
+                ],
+                startPoint: .top,
+                endPoint: .bottom
+            )
 
             // Vignette
             RadialGradient(
