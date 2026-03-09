@@ -84,7 +84,7 @@ struct SearchView: View {
             ProgressView()
                 .tint(Color(red: 0.85, green: 0.75, blue: 0.60))
                 .scaleEffect(1.2)
-            Text("Searching the archives...")
+            Text("Searching Wikipedia...")
                 .font(.system(size: 16, design: .serif))
                 .foregroundStyle(Color(red: 0.65, green: 0.55, blue: 0.45))
             Spacer()
