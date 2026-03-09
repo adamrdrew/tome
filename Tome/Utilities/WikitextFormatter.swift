@@ -16,6 +16,25 @@ enum ContentBlockFormatter {
         let h3Font = boldFont(from: bodyFont, size: bodySize * 1.15)
         let h4Font = boldFont(from: bodyFont, size: bodySize * 1.05)
 
+        // Pre-process: swap [heading, image] → [image, heading]
+        // so headings flow with text instead of sitting alone before an image page.
+        var reordered: [ContentBlock] = []
+        var i = 0
+        while i < blocks.count {
+            if case .heading = blocks[i],
+               i + 1 < blocks.count,
+               blocks[i + 1].isImage
+            {
+                // Emit the image first, then the heading
+                reordered.append(blocks[i + 1])
+                reordered.append(blocks[i])
+                i += 2
+            } else {
+                reordered.append(blocks[i])
+                i += 1
+            }
+        }
+
         var result: [ReaderPage] = []
         var currentText = NSMutableAttributedString()
         var elementCount = 0
@@ -29,7 +48,7 @@ enum ContentBlockFormatter {
             elementCount = 0
         }
 
-        for block in blocks {
+        for block in reordered {
             switch block {
             case .heading(let level, let text):
                 // H2 = major section: always start on a fresh page
