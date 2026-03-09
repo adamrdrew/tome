@@ -19,9 +19,9 @@ struct Article: Identifiable, Hashable, Sendable {
             (0x1B4332, 0x0B2218), // Forest green
             (0x1B3A5C, 0x0D1F33), // Navy blue
             (0x4A1A6B, 0x2D0E42), // Rich purple
-            (0x8B4513, 0x4A2508), // Burnt sienna
+            (0x1A4A5C, 0x0E2833), // Steel blue
             (0x1A5C5C, 0x0E3333), // Teal
-            (0x5C3A1A, 0x33200E), // Walnut
+            (0x2B1A5C, 0x180E33), // Indigo
             (0x6B1A4A, 0x420E2D), // Plum
             (0x3A5C1A, 0x20330E), // Olive
             (0x5C1A1A, 0x330E0E), // Crimson
