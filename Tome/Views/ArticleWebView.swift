@@ -13,6 +13,7 @@ struct ArticleWebView: UIViewControllerRepresentable {
     @Binding var currentPage: Int
     @Binding var totalPages: Int
     let onCenterTapped: () -> Void
+    var onLinkTapped: ((String) -> Void)?
 
     func makeCoordinator() -> Coordinator {
         Coordinator(self)
@@ -45,11 +46,16 @@ struct ArticleWebView: UIViewControllerRepresentable {
         pvc.didMove(toParent: container)
         coord.pageViewController = pvc
 
-        // Center tap gesture
-        let tap = UITapGestureRecognizer(target: coord, action: #selector(Coordinator.handleTap(_:)))
+        // Center tap gesture — fails outside center region so UIPageViewController
+        // can handle left/right taps for page turning without interference
+        let tap = CenterRegionTapGesture(target: coord, action: #selector(Coordinator.handleTap(_:)))
         tap.delegate = coord
-        tap.cancelsTouchesInView = false
         pvc.view.addGestureRecognizer(tap)
+
+        // Make UIPageViewController's built-in gestures defer to center tap
+        for gesture in pvc.gestureRecognizers ?? [] {
+            gesture.require(toFail: tap)
+        }
 
         // Show placeholder while loading
         let placeholder = SnapshotPageController()
@@ -151,10 +157,67 @@ struct ArticleWebView: UIViewControllerRepresentable {
         @objc func handleTap(_ gesture: UITapGestureRecognizer) {
             guard let view = gesture.view else { return }
             let location = gesture.location(in: view)
-            let width = view.bounds.width
-            if location.x > width * 0.3 && location.x < width * 0.7 {
+
+            guard let webView = webView, isReady else {
                 parent.onCenterTapped()
+                return
             }
+
+            let currentVisiblePage = (pageViewController?.viewControllers?.first as? SnapshotPageController)?.pageIndex ?? 0
+            let x = location.x
+            let y = location.y
+
+            // Use proximity-based link search instead of single-pixel elementFromPoint.
+            // Snapshot images may drift slightly from live WKWebView layout (async image
+            // loading causes reflow), and finger taps cover ~44pt but elementFromPoint
+            // checks a single pixel. Search all visible links for the closest one.
+            let js = """
+                goToPage(\(currentVisiblePage));
+                (function() {
+                    var tapX = \(x), tapY = \(y);
+                    var pad = 24;
+                    var vw = window.innerWidth;
+                    var best = null, bestDist = 1e9;
+                    var links = document.querySelectorAll('a[href]');
+                    for (var i = 0; i < links.length; i++) {
+                        var rects = links[i].getClientRects();
+                        for (var j = 0; j < rects.length; j++) {
+                            var r = rects[j];
+                            if (r.width === 0 || r.height === 0) continue;
+                            if (r.right < 0 || r.left > vw) continue;
+                            var cx = Math.max(r.left, Math.min(tapX, r.right));
+                            var cy = Math.max(r.top, Math.min(tapY, r.bottom));
+                            var dist = Math.sqrt((tapX - cx) * (tapX - cx) + (tapY - cy) * (tapY - cy));
+                            if (dist < pad && dist < bestDist) {
+                                bestDist = dist;
+                                best = links[i].href;
+                            }
+                        }
+                    }
+                    return best;
+                })();
+            """
+            webView.evaluateJavaScript(js) { [weak self] result, _ in
+                guard let self = self else { return }
+                if let href = result as? String, let title = self.extractWikiTitle(from: href) {
+                    self.parent.onLinkTapped?(title)
+                } else {
+                    self.parent.onCenterTapped()
+                }
+            }
+        }
+
+        func extractWikiTitle(from href: String) -> String? {
+            guard let url = URL(string: href),
+                  url.pathComponents.count >= 3,
+                  url.pathComponents[1] == "wiki" else { return nil }
+            let title = url.pathComponents[2]
+            let skipPrefixes = ["Special:", "Help:", "File:", "Category:",
+                                "Template:", "Wikipedia:", "Talk:", "User:", "Portal:"]
+            for prefix in skipPrefixes {
+                if title.hasPrefix(prefix) { return nil }
+            }
+            return title
         }
 
         func gestureRecognizer(
@@ -162,6 +225,20 @@ struct ArticleWebView: UIViewControllerRepresentable {
             shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer
         ) -> Bool {
             true
+        }
+
+        func gestureRecognizer(
+            _ gestureRecognizer: UIGestureRecognizer,
+            shouldRequireFailureOf other: UIGestureRecognizer
+        ) -> Bool {
+            false
+        }
+
+        func gestureRecognizer(
+            _ gestureRecognizer: UIGestureRecognizer,
+            shouldBeRequiredToFailBy other: UIGestureRecognizer
+        ) -> Bool {
+            other is UITapGestureRecognizer && !(other is CenterRegionTapGesture)
         }
 
         // MARK: - Snapshotting
@@ -277,11 +354,12 @@ struct ArticleWebView: UIViewControllerRepresentable {
         // MARK: - WKNavigationDelegate
 
         func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
-            let target = parent.currentPage
-            webView.evaluateJavaScript("""
-                recalculate();
-                \(target > 0 ? "goToPageImmediate(\(target));" : "")
-            """)
+            // Only recalculate — do NOT call goToPageImmediate here.
+            // goToPageImmediate sends a snapshotReady message that arrives async
+            // and gets consumed by the snapshot queue, causing page 0's snapshot
+            // to capture the wrong page content (poisoning the entire index chain).
+            // The pageInfo handler will navigate to the correct page instead.
+            webView.evaluateJavaScript("recalculate();")
         }
 
         func webView(
@@ -304,20 +382,32 @@ struct ArticleWebView: UIViewControllerRepresentable {
             case "pageInfo":
                 if let total = dict["totalPages"] as? Int,
                    let current = dict["currentPage"] as? Int {
+                    let wasReady = isReady
                     pageCount = max(1, total)
                     parent.totalPages = pageCount
-                    lastExternalPage = current
-                    parent.currentPage = current
-
-                    let wasReady = isReady
                     isReady = true
 
                     if !wasReady || snapshotCache.isEmpty {
-                        snapshotPage(current) { [weak self] _ in
+                        // Determine the correct target page:
+                        // - First load: respect parent.currentPage (may include bookmark)
+                        // - Settings change: maintain user's current position (lastExternalPage)
+                        // Do NOT blindly use JS `current` — it's 0 on first load and
+                        // may be stale (set by snapshot pre-caching) on settings changes.
+                        let targetPage: Int
+                        if !wasReady {
+                            targetPage = max(0, min(parent.currentPage, pageCount - 1))
+                        } else {
+                            targetPage = max(0, min(lastExternalPage, pageCount - 1))
+                        }
+
+                        lastExternalPage = targetPage
+                        parent.currentPage = targetPage
+
+                        snapshotPage(targetPage) { [weak self] _ in
                             guard let self = self, let pvc = self.pageViewController else { return }
-                            let vc = self.makePageVC(for: current)
+                            let vc = self.makePageVC(for: targetPage)
                             pvc.setViewControllers([vc], direction: .forward, animated: false)
-                            self.precachePages(around: current)
+                            self.precachePages(around: targetPage)
                         }
                     }
                 }
@@ -350,13 +440,6 @@ struct ArticleWebView: UIViewControllerRepresentable {
         }
 
         // MARK: - UIPageViewControllerDelegate
-
-        func pageViewController(
-            _ pvc: UIPageViewController,
-            willTransitionTo pendingViewControllers: [UIViewController]
-        ) {
-            // Hide controls when page turn starts
-        }
 
         func pageViewController(
             _ pvc: UIPageViewController,
@@ -564,8 +647,10 @@ struct ArticleWebView: UIViewControllerRepresentable {
     /* Links */
     a {
         color: var(--text-color);
-        text-decoration: none;
-        pointer-events: none;
+        text-decoration: underline;
+        text-decoration-color: var(--secondary-color);
+        text-underline-offset: 2px;
+        text-decoration-thickness: 0.5px;
     }
 
     /* Lists */
@@ -872,6 +957,23 @@ struct ArticleWebView: UIViewControllerRepresentable {
         });
     });
     """
+}
+
+// MARK: - Center Region Tap Gesture
+
+/// A tap gesture that only recognizes in the horizontal center region of its view.
+/// Fails immediately for taps in the outermost 8% on each side, letting UIPageViewController
+/// handle those for page turning.
+private class CenterRegionTapGesture: UITapGestureRecognizer {
+    override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent) {
+        super.touchesBegan(touches, with: event)
+        guard let touch = touches.first, let view = self.view else { return }
+        let x = touch.location(in: view).x
+        let width = view.bounds.width
+        if x <= width * 0.08 || x >= width * 0.92 {
+            state = .failed
+        }
+    }
 }
 
 // MARK: - Weak Script Message Handler (breaks WKUserContentController retain cycle)

@@ -2,25 +2,29 @@ import SwiftUI
 import SwiftData
 
 struct ReaderView: View {
-    let article: Article
-    let content: String
-
     @Environment(\.dismiss) private var dismiss
     @Environment(ReadingSettings.self) private var settings
     @Environment(\.modelContext) private var modelContext
 
-    @State private var currentPage = 0
-    @State private var totalPages = 1
+    @State private var openArticles: [OpenArticle]
+    @State private var activeArticleID: UUID
     @State private var showControls = true
     @State private var showSettings = false
-
-    @Query private var savedArticles: [SavedArticle]
+    @State private var isLoadingLink = false
 
     init(article: Article, content: String) {
-        self.article = article
-        self.content = content
-        let pageId = article.id
-        _savedArticles = Query(filter: #Predicate<SavedArticle> { $0.pageId == pageId })
+        let initial = OpenArticle(article: article, content: content)
+        _openArticles = State(initialValue: [initial])
+        _activeArticleID = State(initialValue: initial.id)
+    }
+
+    private var activeIndex: Int? {
+        openArticles.firstIndex(where: { $0.id == activeArticleID })
+    }
+
+    private var activeArticle: OpenArticle? {
+        guard let idx = activeIndex else { return nil }
+        return openArticles[idx]
     }
 
     var body: some View {
@@ -28,156 +32,209 @@ struct ReaderView: View {
             settings.theme.backgroundColor
                 .ignoresSafeArea()
 
-            ArticleWebView(
-                title: article.displayTitle,
-                htmlContent: content,
-                fontSize: settings.fontSize,
-                fontFamily: settings.serifFont.cssName,
-                lineSpacing: settings.lineSpacing,
-                themeBg: settings.theme.cssBackgroundColor,
-                themeText: settings.theme.cssTextColor,
-                themeSecondary: settings.theme.cssSecondaryTextColor,
-                currentPage: $currentPage,
-                totalPages: $totalPages,
-                onCenterTapped: {
-                    withAnimation(.easeInOut(duration: 0.25)) {
-                        showControls.toggle()
+            if let article = activeArticle, let idx = activeIndex {
+                ArticleWebView(
+                    title: article.article.displayTitle,
+                    htmlContent: article.content,
+                    fontSize: settings.fontSize,
+                    fontFamily: settings.serifFont.cssName,
+                    lineSpacing: settings.lineSpacing,
+                    themeBg: settings.theme.cssBackgroundColor,
+                    themeText: settings.theme.cssTextColor,
+                    themeSecondary: settings.theme.cssSecondaryTextColor,
+                    currentPage: $openArticles[idx].currentPage,
+                    totalPages: $openArticles[idx].totalPages,
+                    onCenterTapped: {
+                        withAnimation(.easeInOut(duration: 0.25)) {
+                            showControls.toggle()
+                        }
+                    },
+                    onLinkTapped: { title in
+                        loadLinkedArticle(title: title)
                     }
-                }
-            )
-            .ignoresSafeArea()
+                )
+                .id(activeArticleID)
+                .ignoresSafeArea()
+            }
 
-            controlsOverlay
+            floatingControls
+
+            // Article tabs on right edge
+            if openArticles.count >= 2 {
+                VStack {
+                    Spacer()
+                    ArticleTabBar(
+                        articles: openArticles,
+                        activeID: activeArticleID,
+                        onSelect: { id in
+                            switchToArticle(id)
+                        },
+                        onClose: { id in
+                            closeArticle(id)
+                        }
+                    )
+                    Spacer()
+                }
+                .frame(maxWidth: .infinity, alignment: .trailing)
+            }
         }
         .onAppear { loadBookmark() }
-        .onChange(of: currentPage) { saveBookmark() }
+        .onChange(of: activeArticle?.currentPage) { saveBookmark() }
         .sheet(isPresented: $showSettings) {
             SettingsSheet()
                 .presentationDetents([.medium])
         }
         .statusBarHidden(!showControls)
-    }
-
-    // MARK: - Controls Overlay
-
-    private var controlsOverlay: some View {
-        VStack {
-            topBar
-                .offset(y: showControls ? 0 : -100)
-
-            Spacer()
-
-            if totalPages > 1 {
-                bottomBar
-                    .offset(y: showControls ? 0 : 100)
+        .overlay {
+            if isLoadingLink {
+                Color.black.opacity(0.3)
+                    .ignoresSafeArea()
+                ProgressView()
+                    .controlSize(.large)
+                    .tint(.white)
             }
         }
+    }
+
+    // MARK: - Floating Controls
+
+    private var floatingControls: some View {
+        ZStack {
+            // Top-right: dismiss button
+            VStack {
+                HStack {
+                    Spacer()
+                    Button {
+                        dismiss()
+                    } label: {
+                        Image(systemName: "xmark")
+                            .font(.system(size: 15, weight: .semibold))
+                            .foregroundStyle(settings.theme.textColor)
+                            .frame(width: 40, height: 40)
+                            .background(settings.theme.backgroundColor.opacity(0.85), in: Circle())
+                            .shadow(color: .black.opacity(0.15), radius: 6, y: 2)
+                    }
+                    .padding(.trailing, 20)
+                    .padding(.top, 12)
+                }
+                Spacer()
+            }
+
+            // Bottom controls
+            VStack {
+                Spacer()
+                HStack(alignment: .bottom) {
+                    Spacer()
+
+                    // Page indicator capsule
+                    if let article = activeArticle, article.totalPages > 1 {
+                        Text("Page \(max(1, article.currentPage)) of \(article.totalPages)")
+                            .font(.system(size: 12, weight: .medium, design: .serif))
+                            .foregroundStyle(settings.theme.secondaryTextColor)
+                            .padding(.horizontal, 14)
+                            .padding(.vertical, 7)
+                            .background(
+                                Capsule()
+                                    .fill(settings.theme.backgroundColor.opacity(0.85))
+                                    .shadow(color: .black.opacity(0.12), radius: 6, y: 2)
+                            )
+                    }
+
+                    Spacer()
+
+                    // Settings button
+                    Button {
+                        showSettings = true
+                    } label: {
+                        Image(systemName: "textformat.size")
+                            .font(.system(size: 15, weight: .medium))
+                            .foregroundStyle(settings.theme.textColor)
+                            .frame(width: 40, height: 40)
+                            .background(settings.theme.backgroundColor.opacity(0.85), in: Circle())
+                            .shadow(color: .black.opacity(0.15), radius: 6, y: 2)
+                    }
+                    .padding(.trailing, 20)
+                }
+                .padding(.bottom, 20)
+            }
+        }
+        .opacity(showControls ? 1 : 0)
         .allowsHitTesting(showControls)
         .animation(.easeInOut(duration: 0.25), value: showControls)
     }
 
-    private var topBar: some View {
-        HStack {
-            Button {
-                dismiss()
-            } label: {
-                HStack(spacing: 6) {
-                    Image(systemName: "chevron.left")
-                    Text("Library")
-                }
-                .font(.system(size: 16, design: .serif))
-                .foregroundStyle(settings.theme.textColor)
-            }
+    // MARK: - Multi-Article Management
 
-            Spacer()
-
-            Text(article.displayTitle)
-                .font(.system(size: 15, weight: .medium, design: .serif))
-                .foregroundStyle(settings.theme.secondaryTextColor)
-                .lineLimit(1)
-
-            Spacer()
-
-            HStack(spacing: 16) {
-                Button {
-                    withAnimation(.spring(response: 0.3)) {
-                        saveBookmark()
-                    }
-                } label: {
-                    Image(systemName: hasBookmark ? "bookmark.fill" : "bookmark")
-                        .font(.system(size: 18))
-                        .foregroundStyle(hasBookmark
-                            ? Color(red: 0.85, green: 0.55, blue: 0.25)
-                            : settings.theme.textColor)
-                        .symbolEffect(.bounce, value: hasBookmark)
-                }
-
-                Button {
-                    showSettings = true
-                } label: {
-                    Image(systemName: "textformat.size")
-                        .font(.system(size: 18))
-                        .foregroundStyle(settings.theme.textColor)
-                }
-            }
+    private func switchToArticle(_ id: UUID) {
+        guard id != activeArticleID else { return }
+        saveBookmark()
+        withAnimation(.easeInOut(duration: 0.2)) {
+            activeArticleID = id
         }
-        .padding(.horizontal, 20)
-        .padding(.vertical, 12)
-        .background(
-            settings.theme.backgroundColor.opacity(0.95)
-                .shadow(color: .black.opacity(0.1), radius: 8, y: 4)
-        )
+        loadBookmark()
     }
 
-    private var bottomBar: some View {
-        pageScrubber
-            .padding(.horizontal, 20)
-            .padding(.vertical, 12)
-            .background(
-                settings.theme.backgroundColor.opacity(0.95)
-                    .shadow(color: .black.opacity(0.1), radius: 8, y: -4)
-            )
-    }
+    private func closeArticle(_ id: UUID) {
+        guard let idx = openArticles.firstIndex(where: { $0.id == id }) else { return }
 
-    private var pageScrubber: some View {
-        VStack(spacing: 8) {
-            Slider(
-                value: Binding(
-                    get: { Double(currentPage) },
-                    set: { currentPage = Int($0) }
-                ),
-                in: 0...Double(max(1, totalPages - 1)),
-                step: 1
-            )
-            .tint(Color(red: 0.55, green: 0.36, blue: 0.22))
+        if openArticles.count == 1 {
+            dismiss()
+            return
+        }
 
-            HStack {
-                Text("Title Page")
-                    .font(.system(size: 11, design: .serif))
-                    .foregroundStyle(settings.theme.secondaryTextColor)
-                Spacer()
-                Text("Page \(max(1, currentPage)) of \(totalPages)")
-                    .font(.system(size: 11, design: .serif))
-                    .foregroundStyle(settings.theme.secondaryTextColor)
-            }
+        let wasActive = id == activeArticleID
+        openArticles.remove(at: idx)
+
+        if wasActive {
+            let newIdx = min(idx, openArticles.count - 1)
+            activeArticleID = openArticles[newIdx].id
+            loadBookmark()
         }
     }
 
-    // MARK: - Helpers
+    // MARK: - Link Loading
 
-    private var hasBookmark: Bool {
-        savedArticles.first?.bookmarkPage ?? 0 > 0
+    private func loadLinkedArticle(title: String) {
+        guard !isLoadingLink else { return }
+        isLoadingLink = true
+        Task {
+            do {
+                let article = try await WikipediaService.getSummary(title: title)
+                let content = try await WikipediaService.getFullContent(title: title)
+                let newOpen = OpenArticle(article: article, content: content)
+                saveBookmark()
+                openArticles.append(newOpen)
+                activeArticleID = newOpen.id
+            } catch {
+                print("Failed to load linked article: \(error)")
+            }
+            isLoadingLink = false
+        }
     }
+
+    // MARK: - Bookmarks
 
     private func loadBookmark() {
-        if let saved = savedArticles.first, saved.bookmarkPage > 0 {
-            currentPage = saved.bookmarkPage
+        guard let article = activeArticle, let idx = activeIndex else { return }
+        let pageId = article.article.id
+        var descriptor = FetchDescriptor<SavedArticle>(
+            predicate: #Predicate { $0.pageId == pageId }
+        )
+        descriptor.fetchLimit = 1
+        if let saved = try? modelContext.fetch(descriptor).first, saved.bookmarkPage > 0 {
+            openArticles[idx].currentPage = saved.bookmarkPage
         }
     }
 
     private func saveBookmark() {
-        if let saved = savedArticles.first {
-            saved.bookmarkPage = currentPage
+        guard let article = activeArticle else { return }
+        let pageId = article.article.id
+        var descriptor = FetchDescriptor<SavedArticle>(
+            predicate: #Predicate { $0.pageId == pageId }
+        )
+        descriptor.fetchLimit = 1
+        if let saved = try? modelContext.fetch(descriptor).first {
+            saved.bookmarkPage = article.currentPage
             try? modelContext.save()
         }
     }
