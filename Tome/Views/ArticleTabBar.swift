@@ -1,67 +1,118 @@
 import SwiftUI
 
 struct ArticleTabBar: View {
+    @Environment(ReadingSettings.self) private var settings
+
     let articles: [OpenArticle]
     let activeID: UUID
     let onSelect: (UUID) -> Void
     let onClose: (UUID) -> Void
 
+    private let tabHeight: CGFloat = 50
+    private let tabSpacing: CGFloat = 2
+    private let stepSize: CGFloat = 12
+    private let maxSteps: Int = 4
+
+    private var activeIdx: Int {
+        articles.firstIndex(where: { $0.id == activeID }) ?? 0
+    }
+
     var body: some View {
-        VStack(spacing: 1) {
-            ForEach(articles) { article in
-                let isActive = article.id == activeID
-                let colors = article.article.coverGradientColors
-                let tabWidth: CGFloat = isActive ? 40 : 28
+        HStack(spacing: 0) {
+            // Book spine — thin dark edge
+            LinearGradient(
+                colors: [.black.opacity(0.2), .black.opacity(0.05)],
+                startPoint: .leading,
+                endPoint: .trailing
+            )
+            .frame(width: 3)
 
-                Button {
-                    onSelect(article.id)
-                } label: {
-                    ZStack {
-                        UnevenRoundedRectangle(
-                            topLeadingRadius: 6,
-                            bottomLeadingRadius: 6,
-                            bottomTrailingRadius: 0,
-                            topTrailingRadius: 0
-                        )
-                        .fill(
-                            LinearGradient(
-                                colors: [Color(hex: colors.primary), Color(hex: colors.secondary)],
-                                startPoint: .topLeading,
-                                endPoint: .bottomTrailing
-                            )
-                        )
-                        .shadow(color: .black.opacity(isActive ? 0.35 : 0.15), radius: 3, x: -2, y: 0)
+            // Tab list
+            VStack(alignment: .leading, spacing: tabSpacing) {
+                Spacer(minLength: 0)
 
-                        // Rotated title, clipped to tab bounds
-                        Text(article.article.displayTitle)
-                            .font(.system(size: 9, weight: .semibold, design: .serif))
-                            .foregroundStyle(.white.opacity(isActive ? 0.95 : 0.7))
-                            .lineLimit(1)
-                            .fixedSize()
-                            .rotationEffect(.degrees(-90))
+                ForEach(Array(articles.enumerated()), id: \.element.id) { index, article in
+                    let isActive = article.id == activeID
+                    let distance = min(abs(index - activeIdx), maxSteps)
 
-                        // Close button pinned to top of active tab
-                        if isActive {
-                            VStack {
-                                Button {
-                                    onClose(article.id)
-                                } label: {
-                                    Image(systemName: "xmark")
-                                        .font(.system(size: 7, weight: .heavy))
-                                        .foregroundStyle(.white.opacity(0.8))
-                                        .frame(width: 14, height: 14)
-                                        .background(.black.opacity(0.35), in: Circle())
-                                }
-                                .padding(.top, 4)
-                                Spacer()
-                            }
-                        }
-                    }
-                    .frame(width: tabWidth, height: 80)
-                    .clipped()
+                    articleTab(
+                        article: article,
+                        isActive: isActive,
+                        stepDistance: distance
+                    )
                 }
-                .buttonStyle(.plain)
+
+                Spacer(minLength: 0)
             }
+            .padding(.leading, 2)
         }
+        .background(settings.theme.backgroundColor)
+    }
+
+    @ViewBuilder
+    private func articleTab(
+        article: OpenArticle,
+        isActive: Bool,
+        stepDistance: Int
+    ) -> some View {
+        let colors = article.article.coverGradientColors
+        let indent = CGFloat(stepDistance) * stepSize
+
+        Button {
+            onSelect(article.id)
+        } label: {
+            HStack(spacing: 6) {
+                Text(article.article.displayTitle)
+                    .font(.system(
+                        size: isActive ? 14 : 13,
+                        weight: isActive ? .bold : .medium,
+                        design: .serif
+                    ))
+                    .foregroundStyle(.white.opacity(isActive ? 1.0 : 0.8))
+                    .lineLimit(1)
+
+                Spacer(minLength: 0)
+
+                if isActive {
+                    Button {
+                        onClose(article.id)
+                    } label: {
+                        Image(systemName: "xmark.circle.fill")
+                            .font(.system(size: 16))
+                            .symbolRenderingMode(.hierarchical)
+                            .foregroundStyle(.white.opacity(0.5))
+                    }
+                }
+            }
+            .padding(.leading, 12)
+            .padding(.trailing, 8)
+            .frame(height: tabHeight)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(
+                UnevenRoundedRectangle(
+                    topLeadingRadius: 0,
+                    bottomLeadingRadius: 0,
+                    bottomTrailingRadius: 8,
+                    topTrailingRadius: 8
+                )
+                .fill(
+                    LinearGradient(
+                        colors: [
+                            Color(hex: colors.primary),
+                            Color(hex: colors.secondary)
+                        ],
+                        startPoint: .topLeading,
+                        endPoint: .bottomTrailing
+                    )
+                )
+                .shadow(
+                    color: .black.opacity(isActive ? 0.3 : 0.12),
+                    radius: isActive ? 4 : 2,
+                    y: 1
+                )
+            )
+            .padding(.trailing, indent)
+        }
+        .buttonStyle(.plain)
     }
 }

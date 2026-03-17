@@ -11,6 +11,10 @@ struct ReaderView: View {
     @State private var showControls = true
     @State private var showSettings = false
     @State private var isLoadingLink = false
+    @State private var tabsExpanded = false
+
+    private let tabAreaWidth: CGFloat = 200
+    private let tabPeekWidth: CGFloat = 14
 
     init(article: Article, content: String) {
         let initial = OpenArticle(article: article, content: content)
@@ -27,57 +31,104 @@ struct ReaderView: View {
         return openArticles[idx]
     }
 
+    private var hasTabs: Bool {
+        openArticles.count >= 2
+    }
+
     var body: some View {
-        ZStack {
-            settings.theme.backgroundColor
-                .ignoresSafeArea()
+        GeometryReader { geo in
+            let screenWidth = geo.size.width
+            let shift: CGFloat = hasTabs
+                ? (tabsExpanded ? tabAreaWidth : tabPeekWidth)
+                : 0
 
-            if let article = activeArticle, let idx = activeIndex {
-                ArticleWebView(
-                    title: article.article.displayTitle,
-                    htmlContent: article.content,
-                    fontSize: settings.fontSize,
-                    fontFamily: settings.serifFont.cssName,
-                    lineSpacing: settings.lineSpacing,
-                    themeBg: settings.theme.cssBackgroundColor,
-                    themeText: settings.theme.cssTextColor,
-                    themeSecondary: settings.theme.cssSecondaryTextColor,
-                    currentPage: $openArticles[idx].currentPage,
-                    totalPages: $openArticles[idx].totalPages,
-                    onCenterTapped: {
-                        withAnimation(.easeInOut(duration: 0.25)) {
-                            showControls.toggle()
-                        }
-                    },
-                    onLinkTapped: { title in
-                        loadLinkedArticle(title: title)
+            HStack(spacing: 0) {
+                // Content area
+                ZStack {
+                    settings.theme.backgroundColor
+
+                    if let article = activeArticle, let idx = activeIndex {
+                        ArticleWebView(
+                            title: article.article.displayTitle,
+                            htmlContent: article.content,
+                            fontSize: settings.fontSize,
+                            fontFamily: settings.serifFont.cssName,
+                            lineSpacing: settings.lineSpacing,
+                            themeBg: settings.theme.cssBackgroundColor,
+                            themeText: settings.theme.cssTextColor,
+                            themeSecondary: settings.theme.cssSecondaryTextColor,
+                            currentPage: $openArticles[idx].currentPage,
+                            totalPages: $openArticles[idx].totalPages,
+                            onCenterTapped: {
+                                withAnimation(.easeInOut(duration: 0.25)) {
+                                    showControls.toggle()
+                                }
+                            },
+                            onLinkTapped: { title in
+                                loadLinkedArticle(title: title)
+                            }
+                        )
+                        .id(activeArticleID)
+                        .allowsHitTesting(!tabsExpanded)
                     }
-                )
-                .id(activeArticleID)
-                .ignoresSafeArea()
-            }
 
-            floatingControls
+                    // Floating controls (hidden when tabs expanded)
+                    if !tabsExpanded {
+                        floatingControls
+                    }
 
-            // Article tabs on right edge
-            if openArticles.count >= 2 {
-                VStack {
-                    Spacer()
+                    // Dim overlay when tabs expanded — tap to collapse
+                    if tabsExpanded {
+                        Color.black.opacity(0.08)
+                            .onTapGesture {
+                                withAnimation(.spring(response: 0.4, dampingFraction: 0.85)) {
+                                    tabsExpanded = false
+                                }
+                            }
+                    }
+                }
+                .frame(width: screenWidth)
+
+                // Tab area
+                if hasTabs {
                     ArticleTabBar(
                         articles: openArticles,
                         activeID: activeArticleID,
                         onSelect: { id in
-                            switchToArticle(id)
+                            withAnimation(.spring(response: 0.4, dampingFraction: 0.85)) {
+                                if id != activeArticleID {
+                                    switchToArticle(id)
+                                }
+                                tabsExpanded = false
+                            }
                         },
                         onClose: { id in
-                            closeArticle(id)
+                            withAnimation(.spring(response: 0.4, dampingFraction: 0.85)) {
+                                closeArticle(id)
+                            }
                         }
                     )
-                    Spacer()
+                    .frame(width: tabAreaWidth)
+                    .allowsHitTesting(tabsExpanded)
+                    .overlay {
+                        // When collapsed, the peek strip acts as a tap target to expand
+                        if !tabsExpanded {
+                            Color.clear
+                                .contentShape(Rectangle())
+                                .onTapGesture {
+                                    withAnimation(.spring(response: 0.4, dampingFraction: 0.85)) {
+                                        tabsExpanded = true
+                                    }
+                                }
+                        }
+                    }
                 }
-                .frame(maxWidth: .infinity, alignment: .trailing)
             }
+            .offset(x: -shift)
+            .animation(.spring(response: 0.4, dampingFraction: 0.85), value: tabsExpanded)
+            .animation(.spring(response: 0.4, dampingFraction: 0.85), value: hasTabs)
         }
+        .ignoresSafeArea()
         .onAppear { loadBookmark() }
         .onChange(of: activeArticle?.currentPage) { saveBookmark() }
         .sheet(isPresented: $showSettings) {
@@ -168,9 +219,7 @@ struct ReaderView: View {
     private func switchToArticle(_ id: UUID) {
         guard id != activeArticleID else { return }
         saveBookmark()
-        withAnimation(.easeInOut(duration: 0.2)) {
-            activeArticleID = id
-        }
+        activeArticleID = id
         loadBookmark()
     }
 
@@ -184,6 +233,10 @@ struct ReaderView: View {
 
         let wasActive = id == activeArticleID
         openArticles.remove(at: idx)
+
+        if openArticles.count < 2 {
+            tabsExpanded = false
+        }
 
         if wasActive {
             let newIdx = min(idx, openArticles.count - 1)
