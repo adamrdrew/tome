@@ -66,6 +66,33 @@ enum PageTheme: String, CaseIterable, Sendable {
         case .black: .black
         }
     }
+
+    var cssBackgroundColor: String {
+        switch self {
+        case .white: "rgb(250, 250, 247)"
+        case .sepia: "rgb(245, 235, 214)"
+        case .gray: "rgb(56, 56, 61)"
+        case .black: "rgb(20, 20, 20)"
+        }
+    }
+
+    var cssTextColor: String {
+        switch self {
+        case .white: "rgb(38, 38, 38)"
+        case .sepia: "rgb(77, 56, 31)"
+        case .gray: "rgb(217, 217, 212)"
+        case .black: "rgb(209, 209, 204)"
+        }
+    }
+
+    var cssSecondaryTextColor: String {
+        switch self {
+        case .white: "rgb(115, 115, 115)"
+        case .sepia: "rgb(128, 107, 82)"
+        case .gray: "rgb(153, 153, 148)"
+        case .black: "rgb(140, 140, 135)"
+        }
+    }
 }
 
 // MARK: - Serif Font
@@ -91,6 +118,17 @@ enum SerifFont: String, CaseIterable, Sendable {
 
     var uiFont: UIFont {
         UIFont(name: rawValue, size: 18) ?? .systemFont(ofSize: 18)
+    }
+
+    var cssName: String {
+        switch self {
+        case .georgia: "Georgia, serif"
+        case .palatino: "Palatino, 'Palatino Linotype', serif"
+        case .baskerville: "Baskerville, serif"
+        case .iowanOldStyle: "'Iowan Old Style', serif"
+        case .charter: "Charter, serif"
+        case .timesNewRoman: "'Times New Roman', Times, serif"
+        }
     }
 }
 

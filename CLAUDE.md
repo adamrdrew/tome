@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Build & Run
 
-iPad-only app with no external dependencies. Uses only Apple frameworks (SwiftUI, SwiftData, UIKit, Foundation).
+iPad-only app with no external dependencies. Uses only Apple frameworks (SwiftUI, SwiftData, WebKit, UIKit, Foundation).
 
 ```bash
 # Build from command line
@@ -25,14 +25,30 @@ No tests exist in the project currently.
 
 ## Architecture
 
-**Data flow:** WikipediaService → Article → Views → HTMLContentParser → ContentBlock → ContentBlockFormatter → ReaderPage → TextPaginator
+**Data flow:** WikipediaService → Article → Views → ArticleWebView (WKWebView with CSS column pagination)
 
 ### Layers
 
-- **Models/** — `Article` (API data), `SavedArticle` (SwiftData persistence), `ReadingSettings` (@Observable + UserDefaults), `ContentBlock` (heading/paragraph/image enum)
+- **Models/** — `Article` (API data + cached thumbnail), `SavedArticle` (SwiftData persistence with fullContent and thumbnailImageData), `ReadingSettings` (@Observable + UserDefaults, includes CSS helper properties for themes and fonts)
 - **Services/** — `WikipediaService` (async/await, parallel fetches via `withTaskGroup`, REST + Action APIs, custom User-Agent header)
-- **Views/** — SwiftUI views. `ContentView` handles tab routing. `LibraryView` shows bookshelf grid. `ReaderView` uses `TabView(.page)` for page-turning. `BookFlipOverlay` animates book opening.
-- **Utilities/** — `TextPaginator` (TextKit 1 `NSLayoutManager` for reliable page splitting — TextKit 2 is intentionally avoided), `HTMLContentParser` (regex-based Wikipedia HTML cleanup), `WikitextFormatter` (typography/layout via `NSAttributedString`)
+- **Views/** — SwiftUI views. `ContentView` handles tab routing. `LibraryView` shows bookshelf grid. `ReaderView` hosts `ArticleWebView` with controls overlay. `BookFlipOverlay` animates book opening from shelf. `ArticleWebView` wraps WKWebView with CSS multi-column pagination and JS touch handling.
+
+### Reader Architecture (ArticleWebView)
+
+The reader uses WKWebView to render full Wikipedia HTML natively — supporting tables, math notation, lists, blockquotes, images, and all wikitext content. Key design:
+
+- **CSS multi-column layout** for pagination (same technique as ePub readers / Apple Books)
+- **JavaScript** handles page counting, translateX navigation, swipe/tap detection
+- **CSS custom properties** (`--font-size`, `--bg-color`, etc.) enable live theme/font changes without page reload via `applySettings()` JS function
+- **Base URL** set to `https://en.wikipedia.org` so relative image URLs resolve
+- Settings passed as value types (not @Observable) so SwiftUI detects changes in `updateUIView`
+
+### Data Persistence
+
+- SwiftData with explicit `try? modelContext.save()` after every mutation (auto-save doesn't flush reliably before app termination)
+- `SavedArticle` stores: article metadata, `fullContent` (cached HTML), `thumbnailImageData` (@Attribute(.externalStorage))
+- Both `ArticlePreviewSheet` and `BookFlipOverlay` check for cached content before fetching from Wikipedia
+- Thumbnail images downloaded and cached when saving an article
 
 ### Key Patterns
 
@@ -46,13 +62,14 @@ No tests exist in the project currently.
 // Wikipedia API calls
 let article = try await WikipediaService.getSummary(title: title)
 
-// Pagination
-let pages = TextPaginator.paginate(text: content, pageSize: size, font: settings.uiFont, lineSpacing: settings.lineSpacing)
+// CSS theme properties
+settings.theme.cssBackgroundColor  // "rgb(245, 235, 214)"
+settings.serifFont.cssName         // "Georgia, serif"
 ```
 
 ### Design System
 
-- Wooden bookshelf UI with hash-based gradient book covers (10-color palette) and optional hero images
+- Wooden bookshelf UI with hash-based gradient book covers (10-color palette, no browns) and optional hero images
 - 4 reader themes: White, Sepia (default), Gray, Black
 - 6 serif fonts: Georgia (default), Palatino, Baskerville, Iowan Old Style, Charter, Times New Roman
 - Configurable font size and line spacing
